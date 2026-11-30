@@ -320,9 +320,14 @@ export const api = {
     });
   },
 
-  getActivityFeedPosts(sessionToken: string, before?: string): Promise<ActivityFeedPostsPage> {
+  getActivityFeedPosts(
+    sessionToken: string,
+    before?: string,
+    assets?: string,
+  ): Promise<ActivityFeedPostsPage> {
     const qs = new URLSearchParams({ limit: String(ACTIVITY_FEED_PAGE_SIZE) });
     if (before) qs.set('before', before);
+    if (assets) qs.set('assets', assets);
     return request<ActivityFeedPostsPage>(
       `/api/v1/extension/activity-feed/posts?${qs.toString()}`,
       {

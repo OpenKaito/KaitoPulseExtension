@@ -193,7 +193,10 @@ test('calls on the viewer’s watched tickers float to the top; time order holds
       nextBefore: null,
     },
     // No `$` here — exercises the normalisation against the posts' `$BTC`/`$ETH`.
-    new Set(['BTC', 'ETH']),
+    new Map([
+      ['BTC', 1],
+      ['ETH', 1],
+    ]),
   );
   assert.deepEqual(
     rows.map((r) => r.key),
@@ -214,7 +217,7 @@ test('boosting never drops a watched call via the author cap (cap runs before th
       callPost('a3', '2026-11-04T05:00:00Z', 'BTC', 'alice'),
     ],
     nextBefore: null,
-  }, new Set(['BTC']));
+  }, new Map([['BTC', 1]]));
   assert.deepEqual(
     rows.map((r) => r.key),
     ['post:a1', 'post:a2', 'post:a3', 'post:b1', 'post:b2'],
@@ -225,10 +228,122 @@ test('an empty watch set leaves the feed in plain reverse-chronological order', 
   const { rows } = mergeFeedStreams(
     { items: [trade('t1', '2026-11-04T07:00:00Z')], nextBefore: null },
     { items: [callPost('p-btc', '2026-11-04T05:00:00Z', 'BTC', 'sg_btc')], nextBefore: null },
-    new Set(),
+    new Map(),
   );
   assert.deepEqual(
     rows.map((r) => r.key),
     ['t1', 'post:p-btc'],
   );
+});
+
+test('among watched calls, the stronger-interest ticker leads even when its call is older', () => {
+  const { rows } = mergeFeedStreams(
+    null,
+    {
+      items: [
+        callPost('p-eth', '2026-11-04T08:00:00Z', 'ETH', 'sg_eth'), // newer, lower interest
+        callPost('p-btc', '2026-11-04T05:00:00Z', 'BTC', 'sg_btc'), // older, higher interest
+      ],
+      nextBefore: null,
+    },
+    new Map([
+      ['BTC', 0.9],
+      ['ETH', 0.3],
+    ]),
+  );
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['post:p-btc', 'post:p-eth'],
+  );
+});
+
+test('within one interest tier, the fresher call leads', () => {
+  const { rows } = mergeFeedStreams(
+    null,
+    {
+      items: [
+        callPost('p-sol', '2026-11-04T05:00:00Z', 'SOL', 'sg_sol'), // newer, score 0.8
+        callPost('p-btc', '2026-11-04T04:00:00Z', 'BTC', 'sg_btc'), // older, score 0.9
+      ],
+      nextBefore: null,
+    },
+    // 0.9 and 0.8 land in the same coarse tier, so freshness decides: the newer SOL call leads.
+    new Map([
+      ['BTC', 0.9],
+      ['SOL', 0.8],
+    ]),
+  );
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['post:p-sol', 'post:p-btc'],
+  );
+});
+
+test('matches a watched ticker by its raw id key when the display differs (reco vocab)', () => {
+  // Reco tags Hyperliquid as "HYPERLIQUID"; the post tag displays "$HYPE" but its assetId is crypto:HYPERLIQUID.
+  const hype = post({
+    eventId: 'p-hype',
+    postedAt: '2026-11-04T05:00:00Z',
+    actor: { twitterId: 'h', handle: 'sg_hype', avatarUrl: '', name: 'sg_hype' },
+    tags: [
+      {
+        assetId: 'crypto:HYPERLIQUID',
+        asset: '$HYPE',
+        direction: 'bullish',
+        claimType: 'forward_view',
+        text: 'Bullish on $HYPE',
+      },
+    ],
+  });
+  const { rows } = mergeFeedStreams(
+    null,
+    { items: [callPost('p-btc', '2026-11-04T08:00:00Z', 'BTC', 'sg_btc'), hype], nextBefore: null },
+    new Map([['HYPERLIQUID', 1]]), // the reco vocabulary, not the $HYPE display
+  );
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['post:p-hype', 'post:p-btc'], // HYPE matched via raw id key, floats above the unwatched BTC
+  );
+});
+
+test('injected watched-ticker calls surface above the window; non-matches are dropped', () => {
+  const { rows } = mergeFeedStreams(
+    { items: [trade('t1', '2026-11-04T09:00:00Z')], nextBefore: null },
+    { items: [callPost('p-sol', '2026-11-04T08:00:00Z', 'SOL', 'sg_sol')], nextBefore: null }, // not watched
+    new Map([['BTC', 1]]),
+    [
+      callPost('inj-btc', '2026-11-01T00:00:00Z', 'BTC', 'sg_btc'), // older, watched → pinned up top
+      callPost('inj-doge', '2026-11-02T00:00:00Z', 'DOGE', 'sg_doge'), // not watched → dropped by the merge
+    ],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['post:inj-btc', 't1', 'post:p-sol'],
+  );
+});
+
+test('an injected call already in the window is not duplicated', () => {
+  const { rows } = mergeFeedStreams(
+    null,
+    { items: [callPost('p-btc', '2026-11-04T08:00:00Z', 'BTC', 'sg_btc')], nextBefore: null },
+    new Map([['BTC', 1]]),
+    [callPost('p-btc', '2026-11-04T08:00:00Z', 'BTC', 'sg_btc')], // same eventId as the window row
+  );
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ['post:p-btc'],
+  );
+});
+
+test('injected calls are capped so personalisation stays a nudge, not a takeover', () => {
+  const injected = Array.from({ length: 8 }, (_, i) =>
+    callPost(`inj-${i}`, `2026-11-0${i + 1}T00:00:00Z`, 'BTC', `auth${i}`),
+  );
+  const { rows } = mergeFeedStreams(
+    null,
+    { items: [], nextBefore: null },
+    new Map([['BTC', 1]]),
+    injected,
+  );
+  assert.equal(rows.length, 6); // MAX_INJECTED_ROWS
 });

@@ -285,7 +285,8 @@ function ActivitySidebar(props: { refreshSeconds: number; onClose: () => void })
   const [loadingMore, setLoadingMore] = createSignal(false);
   const [now, setNow] = createSignal(Date.now());
   const [atBottom, setAtBottom] = createSignal(true);
-  const [boostAssets, setBoostAssets] = createSignal<ReadonlySet<string>>(new Set());
+  const [boostScores, setBoostScores] = createSignal<ReadonlyMap<string, number>>(new Map());
+  const [injectedPosts, setInjectedPosts] = createSignal<readonly ActivityFeedPost[]>([]);
   let scroller: HTMLDivElement | undefined;
   const loadedMore: Record<StreamKey, boolean> = { trades: false, posts: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -395,8 +396,8 @@ function ActivitySidebar(props: { refreshSeconds: number; onClose: () => void })
     else schedule();
   };
 
-  // Viewer's own frequently-viewed tickers, to float matching calls to the top.
-  // Only the personalised list reorders; the trending 'fallback' leaves order alone.
+  // Viewer's own frequently-viewed tickers, weighted by interest, to float matching calls to the top and pull in more
+  // of them. Only the personalised list reorders; the trending 'fallback' leaves the feed alone.
   const loadBoostTickers = async (): Promise<void> => {
     try {
       const response = await sendKaitoMessage({
@@ -405,12 +406,23 @@ function ActivitySidebar(props: { refreshSeconds: number; onClose: () => void })
       });
       const reco = response.result;
       if (disposed || !reco || reco.source !== 'personal') return;
-      const assets = new Set(
-        reco.items
-          .map((item) => (typeof item.ticker === 'string' ? normalizeTicker(item.ticker) : ''))
-          .filter((ticker) => ticker.length > 0),
-      );
-      if (assets.size > 0) setBoostAssets(assets);
+      const scores = new Map<string, number>();
+      for (const item of reco.items) {
+        const ticker = typeof item.ticker === 'string' ? normalizeTicker(item.ticker) : '';
+        if (ticker) scores.set(ticker, typeof item.score === 'number' ? item.score : 0);
+      }
+      if (scores.size === 0) return;
+      setBoostScores(scores);
+      // Pull more calls on these tickers than the time page holds; merge drops any that don't match (graceful if the
+      // backend ignores the filter) and caps the rest, so this only ever adds a bounded, on-topic nudge.
+      const posts = await sendKaitoMessage({
+        target: 'kaitoExtension',
+        action: 'getActivityFeedPosts',
+        assets: [...scores.keys()].join(','),
+      });
+      if (disposed) return;
+      const items = posts.result?.items;
+      if (Array.isArray(items) && items.length > 0) setInjectedPosts(items);
     } catch {
       // No signal ⇒ the feed stays reverse-chronological; never block the feed on it.
     }
@@ -435,7 +447,9 @@ function ActivitySidebar(props: { refreshSeconds: number; onClose: () => void })
   };
   const rows = () => {
     const current = page();
-    return current ? mergeFeedStreams(current.trades, current.posts, boostAssets()).rows : [];
+    return current
+      ? mergeFeedStreams(current.trades, current.posts, boostScores(), injectedPosts()).rows
+      : [];
   };
 
   const measure = (el: HTMLDivElement): void => {

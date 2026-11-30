@@ -109,7 +109,10 @@ export type KaitoMessageContract = {
 
   getActivityFeedConfig: { payload: NoPayload; response: GetActivityFeedConfigResponse };
   getActivityFeed: { payload: { before?: string }; response: GetActivityFeedResponse };
-  getActivityFeedPosts: { payload: { before?: string }; response: GetActivityFeedPostsResponse };
+  getActivityFeedPosts: {
+    payload: { before?: string; assets?: string };
+    response: GetActivityFeedPostsResponse;
+  };
 
   getSocialCard: {
     payload: { twitterId: string; candidates?: SocialCardScope[] };

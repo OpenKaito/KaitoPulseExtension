@@ -375,7 +375,7 @@ export default defineBackground({
           case 'getActivityFeed':
             return handleGetActivityFeed(message.before);
           case 'getActivityFeedPosts':
-            return handleGetActivityFeedPosts(message.before);
+            return handleGetActivityFeedPosts(message.before, message.assets);
           case 'getTickerRecommendations':
             return handleGetTickerRecommendations(message.limit);
           case 'getTickerScreener':

@@ -220,7 +220,17 @@ function edgeOf<T>(stream: FeedStream<T> | null, time: (item: T) => string): num
   return timeOf(time(stream.items[stream.items.length - 1]));
 }
 
-const EMPTY_BOOST: ReadonlySet<string> = new Set();
+const EMPTY_BOOST: ReadonlyMap<string, number> = new Map();
+
+// Cap on calls pulled in from outside the loaded window, so personalisation stays a nudge, not a takeover.
+const MAX_INJECTED_ROWS = 6;
+
+// Interest is ranked into coarse tiers, not used raw, so call freshness still orders within a tier — otherwise the
+// near-continuous score would bury a fresh call on a strong ticker under a stale one on a marginally stronger ticker.
+const BOOST_TIER_STEP = 0.25;
+function boostTier(score: number): number {
+  return Math.ceil(score / BOOST_TIER_STEP);
+}
 
 // Feed tags carry `$BTC`, the recommendation signal carries `BTC`; both sides
 // normalise through this before comparing, or the match silently never fires.
@@ -228,48 +238,96 @@ export function normalizeTicker(raw: string): string {
   return raw.trim().replace(/^\$/, '').toUpperCase();
 }
 
-// Boosted when a tag names a watched ticker. Empty set ⇒ feed unchanged.
-function postMatchesBoost(post: ActivityFeedPost, boostAssets: ReadonlySet<string>): boolean {
-  if (boostAssets.size === 0) return false;
-  return post.tags.some((tag) => {
-    const asset = typeof tag.asset === 'string' ? normalizeTicker(tag.asset) : '';
-    return asset.length > 0 && boostAssets.has(asset);
-  });
+// The reco vocabulary and the post vocabulary diverge: reco tags `HYPERLIQUID` while the tag's display is `$HYPE`, and
+// equities tag `STOCK_ENTITY_NVDA` while reco keeps short `NVDA` (the display). So a tag is matched on BOTH its display
+// ticker and its raw id key — matching on either alone silently misses half the cases.
+function tagTickerKeys(tag: ActivityFeedPost['tags'][number]): string[] {
+  const keys: string[] = [];
+  const display = typeof tag.asset === 'string' ? normalizeTicker(tag.asset) : '';
+  if (display) keys.push(display);
+  if (typeof tag.assetId === 'string') {
+    const colon = tag.assetId.indexOf(':');
+    const raw = normalizeTicker(colon >= 0 ? tag.assetId.slice(colon + 1) : tag.assetId);
+    if (raw && raw !== display) keys.push(raw);
+  }
+  return keys;
+}
+
+// A post's boost weight: the highest interest score among its tags that name a watched ticker, else 0. The score is
+// the viewer's own, already recency-decayed server-side, so a higher one means a ticker they look at more lately.
+export function postBoostScore(
+  post: ActivityFeedPost,
+  boostScores: ReadonlyMap<string, number>,
+): number {
+  if (boostScores.size === 0) return 0;
+  let best = 0;
+  for (const tag of post.tags) {
+    for (const key of tagTickerKeys(tag)) {
+      const score = boostScores.get(key);
+      if (score !== undefined && score > best) best = score;
+    }
+  }
+  return best;
 }
 
 export function mergeFeedStreams(
   trades: FeedStream<ActivityFeedItem> | null,
   posts: FeedStream<ActivityFeedPost> | null,
-  boostAssets: ReadonlySet<string> = EMPTY_BOOST,
+  boostScores: ReadonlyMap<string, number> = EMPTY_BOOST,
+  injected: readonly ActivityFeedPost[] = [],
 ): { rows: SidebarFeedRow[]; loadMore: StreamKey | null } {
   const tradeEdge = edgeOf(trades, (item) => item.eventTime);
   const postEdge = edgeOf(posts, (item) => item.postedAt);
   const cutoff = Math.max(tradeEdge, postEdge);
-  const ranked: { row: SidebarFeedRow; boosted: boolean }[] = [
-    ...toSidebarRows(trades?.items ?? []).map((row) => ({ row, boosted: false })),
+  // Window rows from the paginated streams. A boosted post (score > 0) is kept even past the page edge, so a watched
+  // call pins to the top instead of being clipped by the shallower stream's cutoff; trades are never boosted.
+  const scored: { row: SidebarFeedRow; score: number }[] = [
+    ...toSidebarRows(trades?.items ?? []).map((row) => ({ row, score: 0 })),
     ...(posts?.items ?? []).map((post) => ({
       row: toPostRow(post),
-      boosted: postMatchesBoost(post, boostAssets),
+      score: postBoostScore(post, boostScores),
     })),
-  ]
-    .filter(({ row }) => timeOf(row.eventTime) >= cutoff)
-    .sort((a, b) => timeOf(b.row.eventTime) - timeOf(a.row.eventTime));
-  const boostedByKey = new Map(ranked.map(({ row, boosted }) => [row.key, boosted]));
-  // Cap consecutive same-author runs on the CHRONOLOGICAL order — its actual
-  // purpose — THEN float watched calls to the top. Capping after the boost would
-  // let the boost cluster one author into a fake run and drop a watched call that
-  // would otherwise show. With no boost the second sort is a no-op, so the feed is
-  // identical to the plain chronological one. Time is the tiebreak, so the order is
-  // deterministic regardless of sort stability.
-  const rows = capConsecutiveByAuthor(
-    ranked.map(({ row }) => row),
+  ].filter(({ row, score }) => timeOf(row.eventTime) >= cutoff || score > 0);
+  // Injected watched-ticker calls pulled from outside the window: cutoff-exempt, deduped against the window and each
+  // other, dropped unless they actually match (so a backend that ignored the filter adds nothing). The per-count cap
+  // is applied AFTER the author cap below, so author trimming cannot leave injected slots unused.
+  const seen = new Set(scored.map(({ row }) => row.key));
+  const injectedKeys = new Set<string>();
+  const injectedRows: { row: SidebarFeedRow; score: number }[] = [];
+  for (const post of injected) {
+    const score = postBoostScore(post, boostScores);
+    if (score <= 0) continue;
+    const row = toPostRow(post);
+    if (seen.has(row.key)) continue;
+    seen.add(row.key);
+    injectedKeys.add(row.key);
+    injectedRows.push({ row, score });
+  }
+
+  const all = [...scored, ...injectedRows].sort(
+    (a, b) => timeOf(b.row.eventTime) - timeOf(a.row.eventTime),
+  );
+  const scoreByKey = new Map(all.map(({ row, score }) => [row.key, score]));
+  // Cap consecutive same-author runs on the CHRONOLOGICAL order — its actual purpose — THEN float watched calls to the
+  // top, by coarse interest tier (fresher call first within a tier). Capping after the boost would let the boost
+  // cluster one author into a fake run and drop a watched call that would otherwise show. With no boost every tier is
+  // 0, so the second sort is a no-op and the feed is the plain chronological one. Time is the tiebreak, deterministic.
+  const ordered = capConsecutiveByAuthor(
+    all.map(({ row }) => row),
     MAX_CONSECUTIVE_PER_AUTHOR,
     (row) => (row.kind === 'trade' ? row.notional : 0),
   ).sort(
     (a, b) =>
-      Number(boostedByKey.get(b.key) ?? false) - Number(boostedByKey.get(a.key) ?? false) ||
+      boostTier(scoreByKey.get(b.key) ?? 0) - boostTier(scoreByKey.get(a.key) ?? 0) ||
       timeOf(b.eventTime) - timeOf(a.eventTime),
   );
+  // Keep at most MAX_INJECTED_ROWS of the injected calls, in final order, so what survives is author-diverse.
+  let injectedShown = 0;
+  const rows = ordered.filter((row) => {
+    if (!injectedKeys.has(row.key)) return true;
+    injectedShown += 1;
+    return injectedShown <= MAX_INJECTED_ROWS;
+  });
   const loadMore =
     cutoff === Number.NEGATIVE_INFINITY ? null : tradeEdge >= postEdge ? 'trades' : 'posts';
   return { rows, loadMore };

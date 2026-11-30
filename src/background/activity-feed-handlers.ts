@@ -40,13 +40,17 @@ export async function handleGetActivityFeed(before?: string): Promise<GetActivit
 
 export async function handleGetActivityFeedPosts(
   before?: string,
+  assets?: string,
 ): Promise<GetActivityFeedPostsResponse> {
   try {
     return {
       result: await authedCall((token) =>
-        before
-          ? api.getActivityFeedPosts(token, before)
-          : firstPostsPage.get(token, () => api.getActivityFeedPosts(token)),
+        // The ticker-filtered pull is its own query, so it skips the default first-page reuse cache.
+        assets
+          ? api.getActivityFeedPosts(token, before, assets)
+          : before
+            ? api.getActivityFeedPosts(token, before)
+            : firstPostsPage.get(token, () => api.getActivityFeedPosts(token)),
       ),
     };
   } catch (error) {
