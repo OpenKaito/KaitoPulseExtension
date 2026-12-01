@@ -17,7 +17,7 @@ registerHooks({
     if (url.endsWith('/background/primus-adapter.ts')) {
       return {
         ...loaded,
-        source: `${loaded.source}\nexport { isRetryableAttestationError, isTransientInitAttestationError, isSlowTimeoutAttestationError };`,
+        source: `${loaded.source}\nexport { isRetryableAttestationError, isTransientInitAttestationError, isSlowTimeoutAttestationError, isAttestorNetworkError };`,
       };
     }
     return loaded;
@@ -27,11 +27,12 @@ registerHooks({
 Object.assign(globalThis, {
   chrome: { tabs: { onRemoved: { addListener() {} }, onUpdated: { addListener() {} } }, storage: { local: {} } },
 });
-const { isRetryableAttestationError, isTransientInitAttestationError, isSlowTimeoutAttestationError } =
+const { isRetryableAttestationError, isTransientInitAttestationError, isSlowTimeoutAttestationError, isAttestorNetworkError } =
   (await import('../src/background/primus-adapter.ts')) as unknown as {
     isRetryableAttestationError: (error: unknown) => boolean;
     isTransientInitAttestationError: (error: unknown) => boolean;
     isSlowTimeoutAttestationError: (error: unknown) => boolean;
+    isAttestorNetworkError: (error: unknown) => boolean;
   };
 
 test('transient Primus and upstream failures are retried', () => {
@@ -65,4 +66,14 @@ test('an uninitialised algorithm is a bounded transient retry, separate from the
   assert.equal(isRetryableAttestationError(err), false);
   assert.equal(isTransientInitAttestationError(new Error('primus_bridge_unavailable')), false);
   assert.equal(isTransientInitAttestationError(new Error('verification_interrupted: tab closed')), false);
+});
+
+test('an attestor network failure is retried at most once, a proxy connect failure not at all', () => {
+  const serverNet = new Error('unknown_error 10003 run_client do_offline exception: [PrimusServerNetworkError] recv error');
+  assert.equal(isRetryableAttestationError(serverNet), true);
+  assert.equal(isAttestorNetworkError(serverNet), true);
+  const proxy = new Error('0: {"retcode":"2","retdesc":"10004:run_client do_online exception: [TlsNetworkError]connect to proxy error"}');
+  assert.equal(isRetryableAttestationError(proxy), false);
+  assert.equal(isTransientInitAttestationError(proxy), false);
+  assert.equal(isAttestorNetworkError(new Error('timeout 00014 The process did not respond within 2 minutes.')), false);
 });

@@ -29,8 +29,9 @@ const RUN_ATTESTATION_RETRIES = 3;
 // it the full RUN_ATTESTATION_RETRIES times leaves the user staring at "Generating
 // proof" for 8+ minutes (a top driver of page_interrupted) and can push the whole
 // flow past the signed-request TTL (request_expired). Give a timeout ONE more shot,
-// not the full budget; genuinely transient errors (frame removed, parse error,
-// 10003/30001 5xx) keep RUN_ATTESTATION_RETRIES.
+// not the full budget; a 10003 attestor network error shares that one shot.
+// Genuinely transient errors (frame removed, parse error, 30001 5xx) keep
+// RUN_ATTESTATION_RETRIES.
 const TIMEOUT_ATTESTATION_RETRIES = 1;
 const EXECUTE_ATTESTATION_RETRIES = 4;
 const POST_NAVIGATION_SETTLE_MS = 1500;
@@ -232,7 +233,8 @@ async function runAttestationAttempts(
       boundedBudgetUsed =
         boundedBudgetUsed ||
         isSlowTimeoutAttestationError(error) ||
-        isTransientInitAttestationError(error);
+        isTransientInitAttestationError(error) ||
+        isAttestorNetworkError(error);
       const maxRetriesForError = boundedBudgetUsed
         ? TIMEOUT_ATTESTATION_RETRIES
         : RUN_ATTESTATION_RETRIES;
@@ -2657,6 +2659,11 @@ function isRetryableAttestationError(error: unknown): boolean {
 function isSlowTimeoutAttestationError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /\b00014\b/.test(message);
+}
+
+function isAttestorNetworkError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /\b10003\b[\s\S]*PrimusServerNetworkError/.test(message);
 }
 
 function isTransientInitAttestationError(error: unknown): boolean {

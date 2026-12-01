@@ -2177,6 +2177,8 @@ function classifyProofError(message: string, reason?: string, status?: number): 
     text.includes('upstream_') ||
     text.includes('00011') ||
     text.includes('primusservernetworkerror') ||
+    text.includes('tlsnetworkerror') ||
+    text.includes('connect to proxy error') ||
     text.includes('unstable connection')
   )
     return 'network_error';

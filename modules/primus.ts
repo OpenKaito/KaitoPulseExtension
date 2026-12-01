@@ -64,15 +64,6 @@ const RUNTIME_GUARD_SOURCE = [
   '',
 ].join('\n');
 
-function patchAssert(source: string, find: string, replaceWith: string, label: string): string {
-  if (!source.includes(find)) {
-    throw new Error(
-      `[primus] patch miss: ${label} — the match string was not found. The Primus fork has probably re-minified; re-extract it from the new bundle.`,
-    );
-  }
-  return source.split(find).join(replaceWith);
-}
-
 function installSafeSendMessageHelpers(source: string): string {
   const helper =
     'var __kaitoIgnoredMessageError=/Could not establish connection|Receiving end does not exist|The message port closed/i,' +
@@ -130,18 +121,17 @@ function injectGuardIntoOffscreen(text: string): string {
 }
 
 function patchPrimusFloatingStatusUiJs(text: string): string {
-  if (
-    !text.includes(
-      'document.body.appendChild(g),console.log("content_scripts-content-decode inject"',
-    )
-  ) {
-    return text;
+  const pattern =
+    /document\.body\.appendChild\(([A-Za-z_$][\w$]*)\),console\.log\("content_scripts-content-decode inject"/g;
+  if (!pattern.test(text)) {
+    throw new Error(
+      '[primus] patch miss: floating status UI hide (pageDecode.bundle.js) — the match string was not found. The Primus fork has probably re-minified; re-extract it from the new bundle.',
+    );
   }
-  return patchAssert(
-    text,
-    'document.body.appendChild(g),console.log("content_scripts-content-decode inject"',
-    'g.style.display="none",document.body.appendChild(g),console.log("content_scripts-content-decode inject"',
-    'floating status UI hide (pageDecode.bundle.js)',
+  return text.replace(
+    pattern,
+    (_match, el: string) =>
+      `${el}.style.display="none",document.body.appendChild(${el}),console.log("content_scripts-content-decode inject"`,
   );
 }
 
