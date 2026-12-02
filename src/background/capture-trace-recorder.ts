@@ -69,6 +69,11 @@ export function captureTraceOutcomes(since = 0): CapturedTarget[] {
   return last.trace.outcomes();
 }
 
+export function captureTraceOutcomesSince(at: number): CapturedTarget[] {
+  if (!last) return [];
+  return last.trace.outcomesSince(at);
+}
+
 export async function readTargetCheck(): Promise<unknown> {
   const stored = await chrome.storage?.local?.get(TARGET_CHECK_DEBUG_KEY).catch(() => undefined);
   return stored?.[TARGET_CHECK_DEBUG_KEY];

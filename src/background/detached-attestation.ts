@@ -170,6 +170,25 @@ export async function waitForDetachedAttestation(
     throw new Error('verification_interrupted: verifier tab was closed');
   }
   options.onDetached?.();
+  return awaitRecordedOutcome(requestid, timeoutMs, options);
+}
+
+export async function findRunRequestid(
+  kaitoRequestId: string | undefined,
+): Promise<string | undefined> {
+  if (!kaitoRequestId) return undefined;
+  const { outcomes } = await readDetachedState();
+  if (!outcomes || typeof outcomes !== 'object') return undefined;
+  const entry = Object.values(outcomes).find((item) => item?.kaitoRequestId === kaitoRequestId);
+  return typeof entry?.requestid === 'string' && entry.requestid ? entry.requestid : undefined;
+}
+
+async function awaitRecordedOutcome(
+  requestid: string,
+  timeoutMs: number,
+  options: DetachedWaitOptions,
+): Promise<Attestation> {
+  const { isCanceled, expectedKaitoRequestId } = options;
   const outcome = await waitForStorage(
     async () => {
       const { outcomes } = await readDetachedState();
@@ -201,4 +220,13 @@ export async function waitForDetachedAttestation(
     isCanceled,
   );
   return attestationFromDetachedOutcome(replacement ?? outcome);
+}
+
+export async function waitForRunInFlight(
+  timeoutMs: number,
+  options: DetachedWaitOptions,
+): Promise<Attestation | undefined> {
+  const requestid = await findRunRequestid(options.expectedKaitoRequestId);
+  if (!requestid) return undefined;
+  return awaitRecordedOutcome(requestid, timeoutMs, options);
 }

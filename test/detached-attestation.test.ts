@@ -165,3 +165,54 @@ test('a failure is held briefly so a success that replaces it for the same reque
     ok: true,
   });
 });
+
+function mockOutcomeStore(store: Record<string, unknown>): Set<(changes: unknown, area: string) => void> {
+  const listeners = new Set<(changes: unknown, area: string) => void>();
+  (globalThis as { chrome?: unknown }).chrome = {
+    storage: {
+      local: {
+        get: async (keys: string[] | string) =>
+          Object.fromEntries(
+            (Array.isArray(keys) ? keys : [keys]).filter((k) => k in store).map((k) => [k, store[k]]),
+          ),
+        remove: async () => undefined,
+      },
+      onChanged: {
+        addListener: (fn: (changes: unknown, area: string) => void) => listeners.add(fn),
+        removeListener: (fn: (changes: unknown, area: string) => void) => listeners.delete(fn),
+      },
+    },
+  };
+  return listeners;
+}
+
+test('a busy reply waits for the start this run already has in flight', async () => {
+  const store: Record<string, unknown> = {
+    kaitoAttestationOutcomes: {
+      r1: { requestid: 'r1', kaitoRequestId: 'k-run', pending: true },
+      r0: { requestid: 'r0', kaitoRequestId: 'k-other', params: { result: true, data: { other: 1 } } },
+    },
+  };
+  const listeners = mockOutcomeStore(store);
+  const { waitForRunInFlight } = await import('../src/background/detached-attestation.ts');
+  const waiting = waitForRunInFlight(2_000, { expectedKaitoRequestId: 'k-run' });
+  setTimeout(() => {
+    store.kaitoAttestationOutcomes = {
+      ...(store.kaitoAttestationOutcomes as object),
+      r1: { requestid: 'r1', kaitoRequestId: 'k-run', name: 'startAttestationRes', params: { result: true, data: { mine: 1 } } },
+    };
+    for (const fn of listeners) fn({}, 'local');
+  }, 100);
+  assert.deepEqual(await waiting, { mine: 1 });
+});
+
+test('a busy reply with nothing in flight for this run does not wait', async () => {
+  mockOutcomeStore({
+    kaitoAttestationOutcomes: {
+      r0: { requestid: 'r0', kaitoRequestId: 'k-other', params: { result: true, data: {} } },
+    },
+  });
+  const { waitForRunInFlight } = await import('../src/background/detached-attestation.ts');
+  assert.equal(await waitForRunInFlight(2_000, { expectedKaitoRequestId: 'k-run' }), undefined);
+  assert.equal(await waitForRunInFlight(2_000, {}), undefined);
+});

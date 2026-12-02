@@ -18,7 +18,10 @@ import {
   type DetachedWaitOptions,
   isDetachedAttestationError,
   waitForDetachedAttestation,
+  waitForRunInFlight,
 } from '@/background/detached-attestation';
+import { isPrimusBusyError } from '@/background/primus-error-codes';
+import { retryTransientTab } from '@/background/transient-tab-error';
 
 const ATTEST_TIMEOUT_MS = 10 * 60 * 1000;
 const PRIMUS_RESPONSE_TIMEOUT_MS = 6 * 60 * 1000;
@@ -49,6 +52,7 @@ const TAB_STABLE_POLL_MS = 250;
 const TARGET_DATA_READY_TIMEOUT_MS = 5 * 60 * 1000;
 const TARGET_DATA_READY_POLL_MS = 3_000;
 const PRIMUS_ALGORITHM_PROGRESS_POLL_MS = 3_000;
+const SIGNED_OUT_FAST_FAIL_AFTER_MS = 25_000;
 const PRIMUS_OFFLINE_PROGRESS_AFTER_MS = 60_000;
 const PRIMUS_OFFLINE_STALL_TIMEOUT_MS = 4 * 60 * 1000;
 const RUNTIME_GUARD_SCRIPT = 'kaito-runtime-guard.js';
@@ -68,6 +72,7 @@ const PRIMUS_ACTIVE_STATE_KEYS = [
   'getAttestationResultRes',
 ];
 const PRIMUS_DAPP_TAB_ID_KEY = 'padoZKAttestationJSSDKDappTabId';
+const PRIMUS_ALGORITHM_DEBUG_KEY = 'kaitoPreAlgorithmDebug';
 const PRIMUS_DISALLOW_TAB_CREATE_KEY = 'kaitoPrimusDisallowTabCreate';
 
 const tabsWithFreshBridge = new Set<number>();
@@ -145,6 +150,7 @@ export type RunAttestationOptions = {
   onDetached?: () => void;
 
   kaitoRequestId?: string;
+  signedOutCheck?: (since: number) => Promise<string | undefined>;
 };
 
 type ExecuteResult<T> = chrome.scripting.InjectionResult<T>;
@@ -194,6 +200,7 @@ async function runAttestationAttempts(
     try {
       await clearPrimusAttestationState();
       await clearDetachedMarker();
+      await chrome.storage.local.remove(PRIMUS_ALGORITHM_DEBUG_KEY).catch(() => undefined);
       options.onProgress?.('opening_page', 'Opening the platform page');
       let tabId = await ensureVerifierTab(guideUrl, options);
       await options.onTargetTab?.(tabId);
@@ -236,6 +243,7 @@ async function runAttestationAttempts(
           {
             onProgress: options.onProgress,
             isCanceled: options.isCanceled,
+            signedOutCheck: options.signedOutCheck,
           },
         );
       } finally {
@@ -344,7 +352,7 @@ function throwIfCanceled(isCanceled?: () => boolean): void {
 
 async function withAttestationTimeout<T>(
   promise: Promise<T>,
-  options: Pick<RunAttestationOptions, 'onProgress' | 'isCanceled'> = {},
+  options: Pick<RunAttestationOptions, 'onProgress' | 'isCanceled' | 'signedOutCheck'> = {},
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watchdogTimer: ReturnType<typeof setInterval> | undefined;
@@ -352,6 +360,8 @@ async function withAttestationTimeout<T>(
   let offlineRunningSince: number | undefined;
   let lastProgressMessage = '';
   let polling = false;
+  let checkingSignedOut = false;
+  let settled = false;
   const startedAt = Date.now();
   const watchdog = new Promise<T>((_, reject) => {
     watchdogReject = reject;
@@ -372,15 +382,34 @@ async function withAttestationTimeout<T>(
           }
         }
       }
+      if (!checkingSignedOut && options.signedOutCheck) {
+        checkingSignedOut = true;
+        void checkSignedOut(options.signedOutCheck, startedAt)
+          .then((code) => {
+            if (code && !settled) {
+              watchdogReject?.(
+                new Error(
+                  `target_data_not_ready: ${code} — account data never loaded after ${Math.round(
+                    (Date.now() - startedAt) / 1000,
+                  )}s`,
+                ),
+              );
+            }
+          })
+          .finally(() => {
+            checkingSignedOut = false;
+          });
+      }
       if (polling) {
         return;
       }
       polling = true;
-      void readPrimusAlgorithmDebug()
+      void readPrimusAlgorithmDebug(startedAt)
         .then((debug) => {
           const offline = debug?.details?.offline;
           const online = debug?.details?.online;
           if (!offline) {
+            offlineRunningSince = undefined;
             return;
           }
           const now = Date.now();
@@ -392,7 +421,7 @@ async function withAttestationTimeout<T>(
           }
 
           offlineRunningSince ??= now;
-          const elapsedMs = Math.max(now - offlineRunningSince, now - startedAt);
+          const elapsedMs = now - offlineRunningSince;
           const elapsedSeconds = elapsedSecondsFromStep(offline, elapsedMs);
           if (elapsedMs >= PRIMUS_OFFLINE_PROGRESS_AFTER_MS) {
             const message =
@@ -437,6 +466,7 @@ async function withAttestationTimeout<T>(
     await clearDetachedMarker();
     throw error;
   } finally {
+    settled = true;
     if (timer) {
       clearTimeout(timer);
     }
@@ -446,13 +476,37 @@ async function withAttestationTimeout<T>(
   }
 }
 
-async function readPrimusAlgorithmDebug(): Promise<PrimusAlgorithmDebug | undefined> {
-  const result = await chrome.storage.local.get('kaitoPreAlgorithmDebug').catch(() => undefined);
-  const value = result?.kaitoPreAlgorithmDebug;
-  if (!value || typeof value !== 'object') {
-    return undefined;
+async function checkSignedOut(
+  check: RunAttestationOptions['signedOutCheck'],
+  startedAt: number,
+): Promise<string | undefined> {
+  if (!check || Date.now() - startedAt < SIGNED_OUT_FAST_FAIL_AFTER_MS) return undefined;
+  return check(startedAt).catch(() => undefined);
+}
+
+export function normalizeAlgorithmDebug(raw: unknown): PrimusAlgorithmDebug | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const value = raw as { at?: unknown; details?: unknown; response?: unknown };
+  const at = typeof value.at === 'number' ? value.at : undefined;
+  if (value.details && typeof value.details === 'object') {
+    return { at, details: value.details as PrimusAlgorithmDebug['details'] };
   }
-  return value as PrimusAlgorithmDebug;
+  if (typeof value.response !== 'string') return { at };
+  try {
+    const parsed = JSON.parse(value.response) as { details?: unknown };
+    return parsed?.details && typeof parsed.details === 'object'
+      ? { at, details: parsed.details as PrimusAlgorithmDebug['details'] }
+      : { at };
+  } catch {
+    return { at };
+  }
+}
+
+async function readPrimusAlgorithmDebug(since = 0): Promise<PrimusAlgorithmDebug | undefined> {
+  const result = await chrome.storage.local.get(PRIMUS_ALGORITHM_DEBUG_KEY).catch(() => undefined);
+  const debug = normalizeAlgorithmDebug(result?.[PRIMUS_ALGORITHM_DEBUG_KEY]);
+  if (!debug || (debug.at ?? 0) < since) return undefined;
+  return debug;
 }
 
 // Compact attestor-engine state for the proof_outcome diagnostics, e.g.
@@ -489,8 +543,8 @@ export function formatAlgorithmDebug(debug: PrimusAlgorithmDebug | undefined): s
 
 // Read + format the attestor-engine snapshot for a failure report. Durable across
 // the offscreen restart (it is chrome.storage.local, written by the algorithm).
-export async function describeAlgorithmDebug(): Promise<string | undefined> {
-  return formatAlgorithmDebug(await readPrimusAlgorithmDebug().catch(() => undefined));
+export async function describeAlgorithmDebug(since = 0): Promise<string | undefined> {
+  return formatAlgorithmDebug(await readPrimusAlgorithmDebug(since).catch(() => undefined));
 }
 
 function elapsedSecondsFromStep(step: PrimusAlgorithmStepDebug, fallbackMs: number): number {
@@ -518,6 +572,18 @@ async function executeAttestationWithTabCreatePolicy(
   });
   try {
     return await executeAttestation(tabId, payload, true, detachedOptions);
+  } catch (error) {
+    if (!isPrimusBusyError(error)) throw error;
+    let inFlight: Attestation | undefined;
+    try {
+      inFlight = await waitForRunInFlight(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+    } catch (waitError) {
+      throw isDetachedAttestationError(waitError)
+        ? new Error(waitError instanceof Error ? waitError.message : String(waitError))
+        : waitError;
+    }
+    if (!inFlight) throw error;
+    return inFlight;
   } finally {
     await consumeRunOutcome(payload.kaitoRequestId);
     await chrome.storage.local.remove(PRIMUS_DISALLOW_TAB_CREATE_KEY).catch(() => undefined);
@@ -839,11 +905,10 @@ async function ensureVerifierTabOnce(
   }
 
   const replaced = options.forceCreateTab ? verifierTabsByKey.get(tabKey) : undefined;
-  const created = await chrome.tabs.create({
-    url: guideUrl,
-    active: !options.silent,
-    windowId: await liveWindowId(options.windowId),
-  });
+  const windowId = await liveWindowId(options.windowId);
+  const created = await retryTransientTab(() =>
+    chrome.tabs.create({ url: guideUrl, active: !options.silent, windowId }),
+  );
   if (typeof created.id !== 'number') {
     throw new Error('verifier_tab_create_failed');
   }

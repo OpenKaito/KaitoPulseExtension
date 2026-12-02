@@ -89,7 +89,37 @@ export function formatPrefetchDiagnostics(
   return parts.length > 0 ? `prefetch=${parts.join(',')}` : undefined;
 }
 
-export function environmentTag(userAgent: string, extensionVersion: string): string {
+const UA_BRANDS: readonly [RegExp, string][] = [
+  [/\bEdg(?:A|iOS)?\//, 'edge'],
+  [/\bOP[RT]\//, 'opera'],
+  [/\bYaBrowser\//, 'yandex'],
+  [/\bSamsungBrowser\//, 'samsung'],
+  [/Brave/, 'brave'],
+];
+const GENERIC_BRAND = /chromium|google chrome|not.?a.?brand|simulate/i;
+
+export function browserBrand(
+  userAgent: string,
+  brands: readonly { brand?: string }[] = [],
+): string {
+  for (const [pattern, name] of UA_BRANDS) if (pattern.test(userAgent)) return name;
+  const own = brands
+    .map((b) => b?.brand ?? '')
+    .filter((name) => name && !GENERIC_BRAND.test(name))
+    .at(-1);
+  const cleaned = own
+    ?.toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 16);
+  return cleaned || 'chrome';
+}
+
+export function environmentTag(
+  userAgent: string,
+  extensionVersion: string,
+  brands: readonly { brand?: string }[] = [],
+): string {
   const chrome = /Chrome\/(\d+)/.exec(userAgent)?.[1] ?? '?';
   const platform = /Android/.test(userAgent)
     ? 'android'
@@ -102,13 +132,7 @@ export function environmentTag(userAgent: string, extensionVersion: string): str
           : /Linux/.test(userAgent)
             ? 'linux'
             : 'other';
-  const brand = /Edg\//.test(userAgent)
-    ? 'edge'
-    : /OPR\//.test(userAgent)
-      ? 'opera'
-      : /Brave/.test(userAgent)
-        ? 'brave'
-        : 'chrome';
+  const brand = browserBrand(userAgent, brands);
   return `env=${brand}/${chrome} ${platform} mobile=${/Mobile|Android/.test(userAgent) ? 1 : 0} ext=${clip(extensionVersion, 16)}`;
 }
 

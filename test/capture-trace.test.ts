@@ -67,3 +67,139 @@ test('the 256-char fallback keeps the diagnostics prefix and cuts the error inst
   assert.equal(joinForFallback('', message, 256), message.slice(0, 256));
   assert.equal(joinForFallback('p'.repeat(300), message, 256), 'p'.repeat(256));
 });
+
+test('a signed-out Polymarket, Variational or Lighter page is recognised before Primus gives up', async () => {
+  const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
+  assert.equal(
+    signedOutBeforeProof('polymarket_wallet', [
+      { label: 'referral-partner', outcomes: ['401', '401'] },
+      { label: 'referral-codes', outcomes: ['401', '401'] },
+    ], undefined),
+    'third_party_login_required',
+  );
+  assert.equal(
+    signedOutBeforeProof('variational_portfolio', [
+      { label: 'rewards/vip', outcomes: ['403', '403', '403'] },
+      { label: 'points/history', outcomes: ['403', '403'] },
+    ], undefined),
+    'third_party_login_required',
+  );
+  assert.equal(
+    signedOutBeforeProof('lighter_wallet', [
+      { label: 'referral/userReferrals', outcomes: [] },
+      { label: 'v1/accountLimits', outcomes: [] },
+      { label: 'v1/account', outcomes: ['ERR_FAILED', 'ERR_FAILED', '400'] },
+    ], undefined),
+    'platform_account_not_found',
+  );
+});
+
+test('any success, a single failing target, a lone failure, or another verifier never fails fast', async () => {
+  const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
+  assert.equal(
+    signedOutBeforeProof(
+      'variational_portfolio',
+      [
+        { label: 'rewards/vip', outcomes: ['401', '401', '401', '200'] },
+        { label: 'points/history', outcomes: ['401', '401'] },
+      ],
+      undefined,
+    ),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof(
+      'polymarket_wallet',
+      [{ label: 'referral-partner', outcomes: ['401', '401', '401'] }],
+      undefined,
+    ),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof(
+      'polymarket_wallet',
+      [
+        { label: 'referral-partner', outcomes: ['401', '401'] },
+        { label: 'referral-codes', outcomes: ['401'] },
+      ],
+      undefined,
+    ),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof(
+      'polymarket_wallet',
+      [
+        { label: 'referral-partner', outcomes: ['401', '401'] },
+        { label: 'referral-codes', outcomes: ['401', '401'] },
+      ],
+      { targets: { 'https://gamma-api.polymarket.com/referral-codes': { outcome: 'ok', at: 5 } } },
+    ),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof('lighter_wallet', [{ label: 'v1/account', outcomes: ['400'] }], undefined),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof(
+      'x_analytics_overview',
+      [
+        { label: 'graphql/.', outcomes: ['403', '403', '403'] },
+        { label: 'other', outcomes: ['403', '403'] },
+      ],
+      undefined,
+    ),
+    undefined,
+  );
+});
+
+test('mixed failures are not taken as signed out, and Lighter needs only failed account lookups', async () => {
+  const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
+  assert.equal(
+    signedOutBeforeProof(
+      'polymarket_wallet',
+      [
+        { label: 'referral-partner', outcomes: ['401', '401'] },
+        { label: 'referral-codes', outcomes: ['500', '500'] },
+      ],
+      undefined,
+    ),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof(
+      'lighter_wallet',
+      [
+        { label: 'v1/account', outcomes: ['400', '400'] },
+        { label: 'v1/accountLimits', outcomes: ['401', '401'] },
+      ],
+      undefined,
+    ),
+    undefined,
+  );
+});
+
+test('only responses inside the capture window and after generation started are counted', async () => {
+  const { createCaptureTrace } = await import('../src/shared/capture-trace.ts');
+  const trace = createCaptureTrace(['https://a.example/x'], (url, target) => url === target);
+  trace.record('https://a.example/x', { status: 401, at: 10 });
+  assert.deepEqual(trace.outcomesSince(0), [{ label: 'x', outcomes: [] }]);
+  trace.openWindow(20);
+  trace.record('https://a.example/x', { status: 401, at: 25 });
+  trace.record('https://a.example/x', { status: 401, at: 30 });
+  assert.deepEqual(trace.outcomesSince(0)[0].outcomes, ['401', '401']);
+  assert.deepEqual(trace.outcomesSince(28)[0].outcomes, ['401']);
+});
+
+test('network failures alone on Lighter do not claim the wallet has no account', async () => {
+  const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
+  assert.equal(
+    signedOutBeforeProof('lighter_wallet', [{ label: 'v1/account', outcomes: ['ERR_FAILED', 'ERR_FAILED'] }], undefined),
+    undefined,
+  );
+  assert.equal(
+    signedOutBeforeProof('lighter_wallet', [{ label: 'v1/account', outcomes: ['ERR_FAILED', '400'] }], undefined),
+    'platform_account_not_found',
+  );
+});

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  browserBrand,
   environmentTag,
   formatPrefetchDiagnostics,
   prefetchOperationsFor,
@@ -68,6 +69,40 @@ test('environment tag distinguishes mobile android chrome from desktop', () => {
     ),
     'env=edge/141 mac mobile=0 ext=1.0.4',
   );
+});
+
+test('the browser behind a plain Chrome UA is named from its UA marker or client-hint brand', () => {
+  const yandex =
+    'Mozilla/5.0 (Linux; arm_64; Android 13; CPH2515) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.8037.57 YaBrowser/26.11.2.57.00 Mobile Safari/537.36';
+  assert.equal(environmentTag(yandex, '1.0.20'), 'env=yandex/154 android mobile=1 ext=1.0.20');
+  const reduced =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+  assert.equal(
+    environmentTag(reduced, '1.0.20', [
+      { brand: 'Not A(Brand' },
+      { brand: 'Chromium' },
+      { brand: 'Microsoft Edge Simulate' },
+      { brand: 'Lemur' },
+    ]),
+    'env=lemur/140 android mobile=1 ext=1.0.20',
+  );
+  assert.equal(
+    environmentTag(reduced.replace('Mobile Safari', 'EdgA/140.0.0.0 Mobile Safari'), '1.0.20'),
+    'env=edge/140 android mobile=1 ext=1.0.20',
+  );
+  assert.equal(
+    environmentTag(reduced, '1.0.20', [{ brand: 'Google Chrome' }, { brand: 'Chromium' }]),
+    'env=chrome/140 android mobile=1 ext=1.0.20',
+  );
+});
+
+test('every GREASE spelling and position is skipped when naming the browser', () => {
+  const ua =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+  for (const grease of ['Not)A;Brand', 'Not/A)Brand', 'Not_A Brand', 'Not A(Brand']) {
+    assert.equal(browserBrand(ua, [{ brand: 'Chromium' }, { brand: 'Lemur' }, { brand: grease }]), 'lemur');
+    assert.equal(browserBrand(ua, [{ brand: grease }, { brand: 'Chromium' }]), 'chrome');
+  }
 });
 
 test('the snapshot keeps characters redaction relies on, so a later redaction pass still sees them', () => {

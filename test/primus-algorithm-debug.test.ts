@@ -18,8 +18,11 @@ Object.assign(globalThis, {
   chrome: { tabs: { onRemoved: { addListener() {} }, onUpdated: { addListener() {} } }, storage: { local: {} } },
 });
 
-const { formatAlgorithmDebug } = (await import('../src/background/primus-adapter.ts')) as unknown as {
+const { formatAlgorithmDebug, normalizeAlgorithmDebug } = (await import(
+  '../src/background/primus-adapter.ts'
+)) as unknown as {
   formatAlgorithmDebug: (debug: unknown) => string | undefined;
+  normalizeAlgorithmDebug: (raw: unknown) => unknown;
 };
 
 test('no debug / no details → undefined', () => {
@@ -65,4 +68,26 @@ test('statusDescription is sanitized so it cannot break the diagnostics delimite
     formatAlgorithmDebug({ details: { offline: { statusDescription: 'run | plain {x}', elapsed: 5 } } }),
     'algo=offline:run_plain_x_/5s',
   );
+});
+
+test('the phases Primus stores inside its getAttestationResult response are read', () => {
+  const stored = {
+    at: 1_000,
+    resMethodName: 'getAttestationResult',
+    hasResponse: true,
+    response: JSON.stringify({
+      retcode: '1',
+      details: {
+        initialization: { statusDescription: 'DONE', elapsed: '0' },
+        offline: { statusDescription: 'RUNNING', elapsed: '131' },
+        online: { statusDescription: 'DONE', elapsed: '3' },
+      },
+    }),
+  };
+  assert.equal(
+    formatAlgorithmDebug(normalizeAlgorithmDebug(stored)),
+    'algo=init:DONE/0s offline:RUNNING/131s online:DONE/3s',
+  );
+  assert.deepEqual(normalizeAlgorithmDebug({ at: 5, response: 'not json' }), { at: 5 });
+  assert.equal(formatAlgorithmDebug(normalizeAlgorithmDebug({ at: 5, response: '{}' })), undefined);
 });

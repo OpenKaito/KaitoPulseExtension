@@ -8,6 +8,7 @@ export type CaptureTrace = {
   openWindow(at: number): void;
   describe(): string;
   outcomes(): CapturedTarget[];
+  outcomesSince(at: number): CapturedTarget[];
 };
 
 export function createCaptureTrace(
@@ -27,6 +28,15 @@ export function createCaptureTrace(
     },
     openWindow(at) {
       windowOpenedAt ??= at;
+    },
+    outcomesSince(at) {
+      if (windowOpenedAt === undefined)
+        return targets.map((target) => ({ label: targetLabel(target), outcomes: [] }));
+      const from = Math.max(at, windowOpenedAt);
+      return hits.map((list, index) => ({
+        label: targetLabel(targets[index]),
+        outcomes: list.filter((hit) => hit.at >= from).map(outcome),
+      }));
     },
     outcomes() {
       return hits.map((list, index) => ({
@@ -169,4 +179,49 @@ export function refineTargetDataMissing(
     if (only(outcomes, (o) => LOGIN_OUTCOMES.has(o))) return 'third_party_login_required';
   }
   return undefined;
+}
+
+const SIGNED_OUT_FAST_FAIL_VERIFIERS = new Set([
+  'polymarket_wallet',
+  'variational_portfolio',
+  'lighter_wallet',
+]);
+const MIN_FAILURES_PER_TARGET = 2;
+const MIN_FAILING_TARGETS = 2;
+const NO_ACCOUNT_OUTCOMES = new Set(['400', 'ERR_FAILED', 'http400', 'replay_failed']);
+
+function isSuccessOutcome(outcome: string): boolean {
+  return /^2\d\d$/.test(outcome) || outcome === 'ok';
+}
+
+export function signedOutBeforeProof(
+  verifierId: string,
+  captured: readonly CapturedTarget[],
+  checks: unknown,
+  since = 0,
+): 'third_party_login_required' | 'platform_account_not_found' | undefined {
+  if (!SIGNED_OUT_FAST_FAIL_VERIFIERS.has(verifierId)) return undefined;
+  const responded = captured.filter((target) => target.outcomes.length > 0);
+  if (responded.length === 0) return undefined;
+  if (checksSince(checks, since).some(([, check]) => isSuccessOutcome(check.outcome))) {
+    return undefined;
+  }
+  if (responded.some((target) => target.outcomes.length < MIN_FAILURES_PER_TARGET)) {
+    return undefined;
+  }
+  if (verifierId === 'lighter_wallet') {
+    const onlyAccountLookup = responded.every((target) => target.label === 'v1/account');
+    const noAccount = responded.every((target) =>
+      target.outcomes.every((o) => NO_ACCOUNT_OUTCOMES.has(o)),
+    );
+    const sawRejection = responded.some((target) =>
+      target.outcomes.some((o) => o === '400' || o === 'http400'),
+    );
+    return onlyAccountLookup && noAccount && sawRejection
+      ? 'platform_account_not_found'
+      : undefined;
+  }
+  if (responded.length < MIN_FAILING_TARGETS) return undefined;
+  const allLogin = responded.every((target) => target.outcomes.every((o) => LOGIN_OUTCOMES.has(o)));
+  return allLogin ? 'third_party_login_required' : undefined;
 }

@@ -1,5 +1,7 @@
 import { latestProofByVerifier } from '@/shared/latest-proof';
+import { classifyKnownPrimusFailure } from './primus-error-codes';
 import { clearExpectedAccount, expectedAccountFor } from './expected-account';
+import { DETACHED_ATTESTATION_KEY } from './detached-attestation';
 import { api } from '@/lib/api';
 import { checkProofTargetUrl } from '@/shared/proof-targets';
 import { ENV, logDev } from '@/lib/env';
@@ -61,6 +63,7 @@ import { verifierLandingUrl } from '@/shared/verifier-landing';
 import { describeTabForLog, installMainFrameTracker } from './page-state-tracker';
 import {
   captureTraceOutcomes,
+  captureTraceOutcomesSince,
   describeCaptureTrace,
   readTargetCheck,
 } from './capture-trace-recorder';
@@ -69,6 +72,7 @@ import {
   formatTargetCheck,
   joinForFallback,
   refineTargetDataMissing,
+  signedOutBeforeProof,
 } from '@/shared/capture-trace';
 import {
   environmentTag,
@@ -318,6 +322,8 @@ async function failureReportPrefix(
   const environment = environmentTag(
     globalThis.navigator?.userAgent ?? '',
     chrome.runtime?.getManifest?.().version ?? '?',
+    (globalThis.navigator as Navigator & { userAgentData?: { brands?: { brand?: string }[] } })
+      ?.userAgentData?.brands ?? [],
   );
   const timeline = proofStageTimelines.get(verifierId);
   const timing = timeline ? formatStageTiming(timeline.marks, timeline.startedAt, Date.now()) : '';
@@ -331,7 +337,7 @@ async function failureReportPrefix(
   // attempt failed. Both this and `stored` read from chrome.storage.local, so they
   // survive the offscreen document being torn down + recreated on a failed attempt —
   // which is what used to leave a 00014 with no attestor-side trace on our side.
-  const algo = await describeAlgorithmDebug().catch(() => undefined);
+  const algo = await describeAlgorithmDebug(since).catch(() => undefined);
   if (typeof tabId !== 'number')
     return [environment, timing, capture, check, stored, algo].filter(Boolean).join(' | ');
   const [page, prefetch] = await Promise.all([
@@ -1342,6 +1348,29 @@ async function runProofFlowUnlocked(
           onDetached: () => {
             detachedProofVerifierId = verifierId;
           },
+          signedOutCheck: async (since) => {
+            const checks = await readTargetCheck();
+            const { [DETACHED_ATTESTATION_KEY]: marker } = await chrome.storage.local
+              .get(DETACHED_ATTESTATION_KEY)
+              .catch(() => ({}) as Record<string, unknown>);
+            if (detachedProofVerifierId === verifierId || marker) return undefined;
+            const targetTabId =
+              activeProofSession?.verifierId === verifierId
+                ? activeProofSession.targetTabId
+                : undefined;
+            if (
+              typeof targetTabId !== 'number' ||
+              !(await chrome.tabs.get(targetTabId).catch(() => undefined))
+            ) {
+              return undefined;
+            }
+            return signedOutBeforeProof(
+              verifierId,
+              captureTraceOutcomesSince(since),
+              checks,
+              since,
+            );
+          },
         },
       );
       throwIfProofInterrupted(verifierId);
@@ -2174,6 +2203,7 @@ function classifyProofError(message: string, reason?: string, status?: number): 
   ) {
     return 'page_closed';
   }
+  if (text.includes('platform_account_not_found')) return 'platform_account_not_found';
   if (text.includes('target_data_not_ready') || text.includes('target data missing')) {
     if (text.includes('401') || text.includes('403') || text.includes('login')) {
       return 'third_party_login_required';
@@ -2210,6 +2240,8 @@ function classifyProofError(message: string, reason?: string, status?: number): 
     text.includes('unstable connection')
   )
     return 'network_error';
+  const known = classifyKnownPrimusFailure(text);
+  if (known) return known;
   if (text.includes('primus_start_failed')) return 'proof_initialization_failed';
   return 'unknown_error';
 }
