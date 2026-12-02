@@ -12,6 +12,13 @@ import { watchPrimusCaptureComplete } from '@/background/capture-signal';
 import { PROOF_RUNTIME_TEARDOWN_EVENT } from '@/shared/proof-arming';
 import { OPENING_PAGE_SLOW_MESSAGE } from '@/shared/messages';
 import { optionalPatternsForUrl } from '@/shared/proof-targets';
+import {
+  clearDetachedMarker,
+  consumeRunOutcome,
+  type DetachedWaitOptions,
+  isDetachedAttestationError,
+  waitForDetachedAttestation,
+} from '@/background/detached-attestation';
 
 const ATTEST_TIMEOUT_MS = 10 * 60 * 1000;
 const PRIMUS_RESPONSE_TIMEOUT_MS = 6 * 60 * 1000;
@@ -135,6 +142,7 @@ export type RunAttestationOptions = {
   onTargetTab?: (tabId: number) => void | Promise<void>;
 
   isCanceled?: () => boolean;
+  onDetached?: () => void;
 
   kaitoRequestId?: string;
 };
@@ -185,6 +193,7 @@ async function runAttestationAttempts(
     }
     try {
       await clearPrimusAttestationState();
+      await clearDetachedMarker();
       options.onProgress?.('opening_page', 'Opening the platform page');
       let tabId = await ensureVerifierTab(guideUrl, options);
       await options.onTargetTab?.(tabId);
@@ -218,10 +227,17 @@ async function runAttestationAttempts(
       const stopInterceptionWatch = watchPrimusInterceptionStart(tabId, template);
       const stopCaptureWatch = watchPrimusCaptureComplete(tabId);
       try {
-        return await withAttestationTimeout(executeAttestationWithTabCreatePolicy(tabId, payload), {
-          onProgress: options.onProgress,
-          isCanceled: options.isCanceled,
-        });
+        return await withAttestationTimeout(
+          executeAttestationWithTabCreatePolicy(tabId, payload, {
+            isCanceled: options.isCanceled,
+            onDetached: options.onDetached,
+            expectedKaitoRequestId: payload.kaitoRequestId,
+          }),
+          {
+            onProgress: options.onProgress,
+            isCanceled: options.isCanceled,
+          },
+        );
       } finally {
         stopInterceptionWatch();
         stopCaptureWatch();
@@ -230,6 +246,9 @@ async function runAttestationAttempts(
     } catch (error) {
       stopCaptureTrace();
       lastError = error;
+      if (isDetachedAttestationError(error)) {
+        throw error;
+      }
       boundedBudgetUsed =
         boundedBudgetUsed ||
         isSlowTimeoutAttestationError(error) ||
@@ -415,6 +434,7 @@ async function withAttestationTimeout<T>(
     ]);
   } catch (error) {
     await clearPrimusAttestationState();
+    await clearDetachedMarker();
     throw error;
   } finally {
     if (timer) {
@@ -490,14 +510,16 @@ export async function clearPrimusAttestationState(): Promise<void> {
 async function executeAttestationWithTabCreatePolicy(
   tabId: number,
   payload: PrimusStartPayload,
+  detachedOptions: DetachedWaitOptions = {},
 ): Promise<Attestation> {
   await chrome.storage.local.set({
     [PRIMUS_DAPP_TAB_ID_KEY]: tabId,
     [PRIMUS_DISALLOW_TAB_CREATE_KEY]: true,
   });
   try {
-    return await executeAttestation(tabId, payload);
+    return await executeAttestation(tabId, payload, true, detachedOptions);
   } finally {
+    await consumeRunOutcome(payload.kaitoRequestId);
     await chrome.storage.local.remove(PRIMUS_DISALLOW_TAB_CREATE_KEY).catch(() => undefined);
   }
 }
@@ -1943,6 +1965,7 @@ async function executeAttestation(
   tabId: number,
   payload: PrimusStartPayload,
   allowBridgeRecovery = true,
+  detachedOptions: DetachedWaitOptions = {},
 ): Promise<Attestation> {
   let result: ExecuteResult<AttestationBridgeWireResult> | undefined;
   const writeExecuteDebug = async (event: string, extra: Record<string, unknown> = {}) => {
@@ -2553,23 +2576,24 @@ async function executeAttestation(
         hasResultValue: result?.result !== undefined && result?.result !== null,
         resultType: typeof result?.result,
       });
-      if (
-        (result?.result === undefined || result?.result === null) &&
-        attempt < EXECUTE_ATTESTATION_RETRIES
-      ) {
+      if (result?.result === undefined || result?.result === null) {
         const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-        if (tab) {
-          logDev('attestation script returned no result; retrying after the page settles', {
-            tabId,
-            attempt: attempt + 1,
-            status: tab.status,
-          });
-          await waitForTabReady(tabId);
-          await waitForTabToSettle(tabId);
-          await ensurePrimusBridge(tabId);
-          result = undefined;
-          continue;
+        if (!tab) {
+          return waitForDetachedAttestation(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
         }
+        if (attempt >= EXECUTE_ATTESTATION_RETRIES) {
+          break;
+        }
+        logDev('attestation script returned no result; retrying after the page settles', {
+          tabId,
+          attempt: attempt + 1,
+          status: tab.status,
+        });
+        await waitForTabReady(tabId);
+        await waitForTabToSettle(tabId);
+        await ensurePrimusBridge(tabId);
+        result = undefined;
+        continue;
       }
       break;
     } catch (error) {
@@ -2578,11 +2602,11 @@ async function executeAttestation(
         transient: isTransientFrameError(error),
         message: error instanceof Error ? error.message : String(error),
       });
-      if (!isTransientFrameError(error) || attempt === EXECUTE_ATTESTATION_RETRIES) {
-        throw error;
-      }
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-      if (!tab) {
+      if (isTransientFrameError(error) && !tab) {
+        return waitForDetachedAttestation(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+      }
+      if (!tab || !isTransientFrameError(error) || attempt === EXECUTE_ATTESTATION_RETRIES) {
         throw error;
       }
       logDev('attestation frame changed; retrying after navigation settles', {
@@ -2595,6 +2619,9 @@ async function executeAttestation(
         await waitForTabReady(tabId);
         await waitForTabToSettle(tabId);
       } catch (settleError) {
+        if (!(await chrome.tabs.get(tabId).catch(() => undefined))) {
+          return waitForDetachedAttestation(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+        }
         if (isTransientFrameError(settleError)) {
           throw error;
         }
@@ -2621,7 +2648,7 @@ async function executeAttestation(
       logDev('bridge did not answer init; re-injecting and retrying once', { tabId });
       invalidateBridge(tabId);
       await injectFreshBridgeScripts(tabId);
-      return executeAttestation(tabId, payload, false);
+      return executeAttestation(tabId, payload, false, detachedOptions);
     }
     throw new Error(bridgeResult.error);
   }

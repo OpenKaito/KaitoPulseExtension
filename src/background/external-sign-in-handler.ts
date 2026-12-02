@@ -158,15 +158,13 @@ function routeExternalRequest(
         return false;
       }
 
-      void setExpectedAccount(
-        verifier.id,
-        cleanExpectedAccountId(message.params?.expectedAccountId),
-      )
-        .then(() => openVerifyWindow(verifier.id, sender.tab?.id, sender.tab?.windowId))
-        .then(
-          () => respond({ ok: true, opened: true } satisfies ExternalOpenSurfaceResponse),
-          () => respond({ ok: false, reason: 'panel_unavailable' }),
-        );
+      void Promise.all([
+        openVerifyWindow(verifier.id, sender.tab?.id, sender.tab?.windowId),
+        setExpectedAccount(verifier.id, cleanExpectedAccountId(message.params?.expectedAccountId)),
+      ]).then(
+        () => respond({ ok: true, opened: true } satisfies ExternalOpenSurfaceResponse),
+        () => respond({ ok: false, reason: 'panel_unavailable' }),
+      );
       return true;
     }
     if (surface === 'popup') {

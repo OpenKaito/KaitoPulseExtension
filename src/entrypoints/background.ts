@@ -299,11 +299,13 @@ export default defineBackground({
             return { ok: true, accepted: cancel.accepted, state: cancel.state };
           }
           case 'openVerifyWindow': {
-            await setExpectedAccount(
-              message.verifierId,
-              cleanExpectedAccountId(message.expectedAccountId),
-            );
-            await openVerifyWindow(message.verifierId, senderTabId, sender?.tab?.windowId);
+            await Promise.all([
+              openVerifyWindow(message.verifierId, senderTabId, sender?.tab?.windowId),
+              setExpectedAccount(
+                message.verifierId,
+                cleanExpectedAccountId(message.expectedAccountId),
+              ),
+            ]);
             return { ok: true };
           }
           case 'returnFromVerifyWindow': {

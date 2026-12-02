@@ -84,6 +84,7 @@ import {
 } from '@/shared/verifier-url';
 import { runVerifierPreflight, VerifierPreflightError } from './verifier-preflight';
 import { holdScreenWakeLockInPage, releaseScreenWakeLockInPage } from './proof-wake-lock';
+import { decideTabClose } from './proof-tab-close';
 import { formatStageTiming, recordStage, type StageMark } from './proof-stage-timing';
 import { isSupportedVerifyPlatform } from '@/verify/catalog';
 import { refreshRemoteConfig } from './attention/remote-config';
@@ -130,6 +131,7 @@ const autoProofsByVerifier = new Map<string, AutoProofConfig>();
 let autoProofListenerRegistered = false;
 let restoreAutoProofsPromise: Promise<void> | undefined;
 let proofTabGuardRegistered = false;
+let detachedProofVerifierId: string | undefined;
 let lastResultToastKey = '';
 
 let initialBootstrapPromise: Promise<WorkerState> | undefined;
@@ -557,7 +559,18 @@ function ensureProofTabGuardListener(): void {
   proofTabGuardRegistered = true;
 
   chrome.tabs?.onRemoved.addListener((tabId) => {
-    if (activeProofSession?.targetTabId === tabId) {
+    const session = activeProofSession;
+    if (session?.targetTabId !== tabId) {
+      return;
+    }
+    const decision = decideTabClose({
+      stage:
+        state.proofProgress?.verifierId === session.verifierId
+          ? state.proofProgress.stage
+          : undefined,
+      pastPointOfNoReturn: Boolean(session.pastPointOfNoReturn),
+    });
+    if (decision === 'interrupt') {
       markProofInterrupted(new Error('verification_interrupted: verifier tab was closed'));
     }
   });
@@ -601,6 +614,16 @@ function ensureProofTabGuardListener(): void {
       return;
     }
     if (activeProofSession.pastPointOfNoReturn) {
+      return;
+    }
+    const decision = decideTabClose({
+      stage:
+        state.proofProgress?.verifierId === activeProofSession.verifierId
+          ? state.proofProgress.stage
+          : undefined,
+      pastPointOfNoReturn: false,
+    });
+    if (decision !== 'interrupt') {
       return;
     }
     interruptActiveProof('verification window was closed');
@@ -1063,6 +1086,7 @@ export async function runProofFlow(
 ): Promise<ProofRunSummary> {
   return withProofLock(verifierId, async () => {
     cancelRequestedWithoutSession = false;
+    detachedProofVerifierId = undefined;
     const summary = await runProofFlowUnlocked(verifierId, options);
     const companions = await runCompanionProofs(verifierId, summary, options);
     if (companions.length === 0) return summary;
@@ -1081,6 +1105,7 @@ async function runCompanionProofs(
   const companionIds = COMPANION_PROOFS[verifierId];
   if (!companionIds || (options.source ?? 'manual') !== 'manual') return [];
   if (summary.error?.message.startsWith('verification_interrupted')) return [];
+  if (detachedProofVerifierId === verifierId) return [];
   const results: ProofRunSummary[] = [];
   for (const companionId of companionIds) {
     // Re-checked each iteration: a cancel mid-chain stops the rest, and a
@@ -1314,6 +1339,9 @@ async function runProofFlowUnlocked(
           isCanceled: () =>
             activeProofSession?.verifierId === verifierId &&
             Boolean(activeProofSession.interruptedError),
+          onDetached: () => {
+            detachedProofVerifierId = verifierId;
+          },
         },
       );
       throwIfProofInterrupted(verifierId);
