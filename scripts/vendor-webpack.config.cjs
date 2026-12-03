@@ -7,6 +7,8 @@ process.env.BABEL_ENV = 'production';
 process.env.ASSET_PATH = '/';
 
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 
 const forkRoot = path.resolve(__dirname, '../vendor/primus-core');
 
@@ -36,8 +38,24 @@ config.entry = Object.fromEntries(SHIPPED_ENTRIES.map((name) => [name, config.en
 config.plugins = config.plugins.filter((plugin) => plugin.constructor.name !== 'HtmlWebpackPlugin');
 // The fork's CopyWebpackPlugin patterns target this absolute path, so output stays here.
 config.output.path = path.join(forkRoot, 'build');
+function forkSourceVersion() {
+  try {
+    const git = (...args) =>
+      execFileSync('git', ['-C', forkRoot, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 256 * 1024 * 1024,
+      });
+    const diff = createHash('sha1').update(git('diff', 'HEAD')).digest('hex').slice(0, 12);
+    return `${git('rev-parse', 'HEAD').trim()}-${diff}`;
+  } catch {
+    return `nogit-${Date.now()}`;
+  }
+}
+
 config.cache = {
   type: 'filesystem',
+  version: forkSourceVersion(),
   cacheDirectory: path.join(forkRoot, 'node_modules/.cache/webpack-kaito'),
   buildDependencies: { config: [__filename, path.join(forkRoot, 'webpack.config.js')] },
 };

@@ -1,6 +1,6 @@
 {
   "name": "kaito-extension",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "private": true,
   "description": "Kaito Pulse Chrome extension for zkTLS verification and X signals",
   "license": "SEE LICENSE IN LICENSE",

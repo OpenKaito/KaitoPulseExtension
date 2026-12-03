@@ -164,6 +164,8 @@ type PrimusAlgorithmStepDebug = {
 };
 type PrimusAlgorithmDebug = {
   at?: number;
+  requestid?: unknown;
+  instance?: unknown;
   details?: {
     initialization?: PrimusAlgorithmStepDebug;
     offline?: PrimusAlgorithmStepDebug;
@@ -350,7 +352,7 @@ function throwIfCanceled(isCanceled?: () => boolean): void {
   }
 }
 
-async function withAttestationTimeout<T>(
+export async function withAttestationTimeout<T>(
   promise: Promise<T>,
   options: Pick<RunAttestationOptions, 'onProgress' | 'isCanceled' | 'signedOutCheck'> = {},
 ): Promise<T> {
@@ -363,9 +365,11 @@ async function withAttestationTimeout<T>(
   let checkingSignedOut = false;
   let settled = false;
   const startedAt = Date.now();
+  const progress = createEngineProgressTracker(startedAt);
   const watchdog = new Promise<T>((_, reject) => {
     watchdogReject = reject;
     watchdogTimer = setInterval(() => {
+      safeTrack(undefined, () => progress.tick(Date.now()));
       if (options.isCanceled?.()) {
         watchdogReject?.(new Error('verification_interrupted: canceled mid-flight'));
         return;
@@ -404,8 +408,10 @@ async function withAttestationTimeout<T>(
         return;
       }
       polling = true;
+      let readDebug: PrimusAlgorithmDebug | undefined;
       void readPrimusAlgorithmDebug(startedAt)
         .then((debug) => {
+          readDebug = debug;
           const offline = debug?.details?.offline;
           const online = debug?.details?.online;
           if (!offline) {
@@ -437,7 +443,13 @@ async function withAttestationTimeout<T>(
           if (elapsedMs >= PRIMUS_OFFLINE_STALL_TIMEOUT_MS) {
             watchdogReject?.(
               new Error(
-                `proof_engine_stalled: Primus offline proof generation did not finish after ${elapsedSeconds}s`,
+                safeTrack(
+                  `proof_engine_stalled: Primus offline proof generation did not finish after ${elapsedSeconds}s`,
+                  () => {
+                    progress.sample(debug, now);
+                    return progress.stalledMessage(now);
+                  },
+                ),
               ),
             );
           }
@@ -447,6 +459,7 @@ async function withAttestationTimeout<T>(
         })
         .finally(() => {
           polling = false;
+          safeTrack(undefined, () => progress.sample(readDebug, Date.now()));
         });
     }, PRIMUS_ALGORITHM_PROGRESS_POLL_MS);
   });
@@ -456,7 +469,12 @@ async function withAttestationTimeout<T>(
       watchdog,
       new Promise<T>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error('primus_attestation_total_timeout')),
+          () =>
+            reject(
+              new Error(
+                `primus_attestation_total_timeout ${safeTrack('', () => progress.evidence(Date.now()))}`.trim(),
+              ),
+            ),
           RUN_ATTESTATION_TOTAL_TIMEOUT_MS,
         );
       }),
@@ -486,19 +504,29 @@ async function checkSignedOut(
 
 export function normalizeAlgorithmDebug(raw: unknown): PrimusAlgorithmDebug | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const value = raw as { at?: unknown; details?: unknown; response?: unknown };
-  const at = typeof value.at === 'number' ? value.at : undefined;
+  const value = raw as {
+    at?: unknown;
+    details?: unknown;
+    response?: unknown;
+    requestid?: unknown;
+    instance?: unknown;
+  };
+  const base: PrimusAlgorithmDebug = {
+    at: typeof value.at === 'number' ? value.at : undefined,
+    ...(typeof value.requestid === 'string' ? { requestid: value.requestid } : {}),
+    ...(typeof value.instance === 'string' ? { instance: value.instance } : {}),
+  };
   if (value.details && typeof value.details === 'object') {
-    return { at, details: value.details as PrimusAlgorithmDebug['details'] };
+    return { ...base, details: value.details as PrimusAlgorithmDebug['details'] };
   }
-  if (typeof value.response !== 'string') return { at };
+  if (typeof value.response !== 'string') return base;
   try {
     const parsed = JSON.parse(value.response) as { details?: unknown };
     return parsed?.details && typeof parsed.details === 'object'
-      ? { at, details: parsed.details as PrimusAlgorithmDebug['details'] }
-      : { at };
+      ? { ...base, details: parsed.details as PrimusAlgorithmDebug['details'] }
+      : base;
   } catch {
-    return { at };
+    return base;
   }
 }
 
@@ -545,6 +573,172 @@ export function formatAlgorithmDebug(debug: PrimusAlgorithmDebug | undefined): s
 // the offscreen restart (it is chrome.storage.local, written by the algorithm).
 export async function describeAlgorithmDebug(since = 0): Promise<string | undefined> {
   return formatAlgorithmDebug(await readPrimusAlgorithmDebug(since).catch(() => undefined));
+}
+
+const ENGINE_QUIET_AFTER_MS = 60_000;
+const ENGINE_PHASE_LABELS = new Set([
+  'init',
+  'running',
+  'done',
+  'error',
+  'failed',
+  'pending',
+  'stop',
+  'running_pause',
+]);
+
+export type EngineStallKind = 'no_samples' | 'not_reporting' | 'no_progress' | 'advancing';
+
+export interface EngineProgressTracker {
+  tick(now: number): void;
+  sample(debug: PrimusAlgorithmDebug | undefined, now: number): void;
+  kind(now: number): EngineStallKind;
+  stalledMessage(now: number): string;
+  evidence(now: number): string;
+}
+
+function primitiveText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '?';
+}
+
+function stepSignature(step: PrimusAlgorithmStepDebug | undefined): string {
+  if (!step || typeof step !== 'object') return '-';
+  return `${primitiveText(step.statusDescription).slice(0, 32)}/${primitiveText(step.elapsed).slice(0, 16)}`;
+}
+
+function phaseLabel(step: PrimusAlgorithmStepDebug | undefined): string | undefined {
+  if (!step || typeof step !== 'object') return undefined;
+  const label = primitiveText(step.statusDescription).slice(0, 32).toLowerCase();
+  return ENGINE_PHASE_LABELS.has(label) ? label : 'other';
+}
+
+function stepSeconds(step: PrimusAlgorithmStepDebug | undefined): number | undefined {
+  if (!step || typeof step !== 'object') return undefined;
+  const raw = step.elapsed;
+  const elapsed =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.length <= 32 && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN;
+  return Number.isFinite(elapsed) && elapsed >= 0 ? Math.min(Math.round(elapsed), 9999) : undefined;
+}
+
+function ageSeconds(now: number, since: number | undefined): string {
+  return since === undefined
+    ? 'none'
+    : `${Math.min(Math.max(0, Math.round((now - since) / 1000)), 9999)}s`;
+}
+
+export function createEngineProgressTracker(startedAt: number): EngineProgressTracker {
+  let lastTickAt = startedAt;
+  let maxTickGapMs = 0;
+  let lastSampleStamp: number | undefined;
+  let lastWriteAt: number | undefined;
+  let samples = 0;
+  let lastSignature: string | undefined;
+  let lastChangeAt: number | undefined;
+  let lastDebug: PrimusAlgorithmDebug | undefined;
+  let lastInstance: string | undefined;
+  let instanceSwitches = 0;
+  const requestids = new Set<string>();
+
+  const kind = (now: number): EngineStallKind => {
+    if (lastWriteAt === undefined) return 'no_samples';
+    if (now - lastWriteAt >= ENGINE_QUIET_AFTER_MS) return 'not_reporting';
+    if (lastChangeAt !== undefined && now - lastChangeAt >= ENGINE_QUIET_AFTER_MS) {
+      return 'no_progress';
+    }
+    return 'advancing';
+  };
+
+  const evidence = (now: number): string => {
+    const parts = [
+      `watch=${ageSeconds(now, startedAt)}`,
+      `sample_age=${ageSeconds(now, lastWriteAt)}`,
+      `change_age=${ageSeconds(now, lastChangeAt)}`,
+      `tick_gap=${Math.min(Math.round(Math.max(maxTickGapMs, now - lastTickAt) / 1000), 9999)}s`,
+      `samples=${Math.min(samples, 999)}`,
+    ];
+    if (lastInstance) {
+      parts.push(`engine_switches=${Math.min(instanceSwitches, 99)}`);
+    }
+    if (requestids.size > 0) parts.push(`reqs=${Math.min(requestids.size, 99)}`);
+    return parts.join(' ');
+  };
+
+  const lastPhase = (): string => {
+    const details = lastDebug?.details;
+    if (!details) return 'no Primus sample';
+    const offlineSeconds = stepSeconds(details.offline);
+    const offline = `offline ${phaseLabel(details.offline) ?? 'missing'}${
+      offlineSeconds === undefined ? '' : ` at ${offlineSeconds}s`
+    }`;
+    const online = phaseLabel(details.online);
+    return `last Primus sample: ${offline}${online ? `, online ${online}` : ''}`;
+  };
+
+  return {
+    tick(now) {
+      maxTickGapMs = Math.max(maxTickGapMs, now - lastTickAt);
+      lastTickAt = now;
+    },
+    sample(debug, now) {
+      if (!debug) return;
+      const stamp =
+        typeof debug.at === 'number' && Number.isFinite(debug.at) ? debug.at : undefined;
+      if (stamp !== undefined && stamp === lastSampleStamp) return;
+      const writtenAt = stamp === undefined ? now : Math.min(stamp, now);
+      if (lastWriteAt !== undefined && writtenAt < lastWriteAt) return;
+      lastSampleStamp = stamp;
+      lastWriteAt = writtenAt;
+      lastDebug = debug;
+      samples += 1;
+      const instance =
+        typeof debug.instance === 'string' && debug.instance
+          ? debug.instance.slice(0, 64)
+          : undefined;
+      if (instance) {
+        if (lastInstance && instance !== lastInstance) instanceSwitches += 1;
+        lastInstance = instance;
+      }
+      if (typeof debug.requestid === 'string' && debug.requestid && requestids.size < 100) {
+        requestids.add(debug.requestid.slice(0, 64));
+      }
+      const details = debug.details;
+      const signature = [
+        stepSignature(details?.initialization),
+        stepSignature(details?.offline),
+        stepSignature(details?.online),
+      ].join(' ');
+      if (signature !== lastSignature) {
+        lastSignature = signature;
+        lastChangeAt = writtenAt;
+      }
+    },
+    kind,
+    stalledMessage(now) {
+      const phase = lastPhase();
+      const head =
+        kind(now) === 'no_progress'
+          ? 'Proof generation reports no progress'
+          : kind(now) === 'advancing'
+            ? 'Proof generation still running past the offline limit'
+            : 'Proof generation stopped reporting progress';
+      return `proof_engine_stalled: ${head} (${phase}) ${evidence(now)}`;
+    },
+    evidence,
+  };
+}
+
+function safeTrack<T>(fallback: T, fn: () => T): T {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
 }
 
 function elapsedSecondsFromStep(step: PrimusAlgorithmStepDebug, fallbackMs: number): number {
@@ -2129,17 +2323,44 @@ async function executeAttestation(
             const ALGORITHM_NOT_READY_MAX_RETRIES = 10;
             let algorithmNotReadyRetries = 0;
             let algorithmRetryTimer: number | undefined;
+            let algorithmNotReadyReply = '';
+
+            const summarizeAlgorithmReply = (errorData: unknown): string => {
+              const raw = (errorData as { data?: unknown } | undefined)?.data;
+              if (typeof raw !== 'string') return '';
+              try {
+                const reply = JSON.parse(raw) as {
+                  retcode?: unknown;
+                  details?: { errlog?: { code?: unknown } };
+                };
+                const digits = (value: unknown) => {
+                  const text = String(value ?? '');
+                  return /^\d{1,6}$/.test(text) ? text : '';
+                };
+                const retcode = digits(reply?.retcode);
+                const errlog = digits(reply?.details?.errlog?.code);
+                if (!retcode) return '';
+                return `engine=rc${retcode}${errlog && errlog !== '0' ? `.el${errlog}` : ''}`;
+              } catch {
+                return '';
+              }
+            };
 
             const fail = (error: string) => {
               if (algorithmRetryTimer !== undefined) clearTimeout(algorithmRetryTimer);
               cleanup();
+              const reply =
+                error === 'primus_algorithm_not_initialized' && algorithmNotReadyReply
+                  ? ` ${algorithmNotReadyReply}`
+                  : '';
+              const retries =
+                algorithmNotReadyRetries > 0
+                  ? `algorithm_not_ready_retries=${algorithmNotReadyRetries}${reply}`
+                  : '';
               resolve(
                 encodeResult({
                   ok: false,
-                  error:
-                    algorithmNotReadyRetries > 0
-                      ? `${error} (algorithm_not_ready_retries=${algorithmNotReadyRetries})`
-                      : error,
+                  error: retries ? `${error} (${retries})` : error,
                 }),
               );
             };
@@ -2178,6 +2399,7 @@ async function executeAttestation(
 
             const retryWhenAlgorithmNotReady = (errorData: unknown): boolean => {
               if (!isAlgorithmNotReady(errorData)) return false;
+              algorithmNotReadyReply = summarizeAlgorithmReply(errorData) || algorithmNotReadyReply;
               if (algorithmRetryTimer !== undefined) return true;
               if (algorithmNotReadyRetries >= ALGORITHM_NOT_READY_MAX_RETRIES) {
                 fail('primus_algorithm_not_initialized');
