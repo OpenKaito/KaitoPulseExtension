@@ -8,6 +8,8 @@ import {
   verifierUrlMatches,
 } from '@/shared/verifier-url';
 
+const TAB_TEARDOWN_BUDGET_MS = 2_000;
+
 const SCRIPT_IDS = [
   'kaito-proof-arming',
   'kaito-axis-prefetch',
@@ -174,29 +176,45 @@ async function teardownInjectedTabs(origin?: string): Promise<void> {
   await Promise.all(
     tabs.map(async (tab) => {
       if (typeof tab.id !== 'number' || !isVerifierHost(tab.url || tab.pendingUrl, origin)) return;
-      await chrome.scripting
-        .executeScript({
-          target: { tabId: tab.id },
-          world: 'MAIN',
-          args: [PROOF_RUNTIME_TEARDOWN_EVENT],
-          func: (eventName: string) => document.dispatchEvent(new Event(eventName)),
-        })
-        .catch(() => undefined);
-      await chrome.scripting
-        .executeScript({
-          target: { tabId: tab.id },
-          world: 'ISOLATED',
-          func: () => {
-            try {
-              sessionStorage.removeItem('kaito.proofArmed');
-            } catch {}
-            document.documentElement?.removeAttribute('data-kaito-proof-armed');
-            document.documentElement?.removeAttribute('data-kaito-proof-captured');
-          },
-        })
-        .catch(() => undefined);
+      await withinTeardownBudget(
+        chrome.scripting
+          .executeScript({
+            target: { tabId: tab.id },
+            world: 'MAIN',
+            args: [PROOF_RUNTIME_TEARDOWN_EVENT, Date.now() + TAB_TEARDOWN_BUDGET_MS],
+            func: (eventName: string, until: number) => {
+              if (Date.now() > until) return;
+              document.dispatchEvent(new Event(eventName));
+            },
+          })
+          .catch(() => undefined),
+      );
+      await withinTeardownBudget(
+        chrome.scripting
+          .executeScript({
+            target: { tabId: tab.id },
+            world: 'ISOLATED',
+            args: [Date.now() + TAB_TEARDOWN_BUDGET_MS],
+            func: (until: number) => {
+              if (Date.now() > until) return;
+              try {
+                sessionStorage.removeItem('kaito.proofArmed');
+              } catch {}
+              document.documentElement?.removeAttribute('data-kaito-proof-armed');
+              document.documentElement?.removeAttribute('data-kaito-proof-captured');
+            },
+          })
+          .catch(() => undefined),
+      );
     }),
   );
+}
+
+function withinTeardownBudget(work: Promise<unknown>): Promise<unknown> {
+  return Promise.race([
+    work,
+    new Promise((resolve) => setTimeout(resolve, TAB_TEARDOWN_BUDGET_MS)),
+  ]);
 }
 
 async function injectIntoTab(tabId: number, scripts: RegisteredScript[]): Promise<void> {

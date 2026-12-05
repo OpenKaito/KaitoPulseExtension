@@ -17,10 +17,27 @@ import {
   consumeRunOutcome,
   type DetachedWaitOptions,
   isDetachedAttestationError,
+  isTabDetachedError,
   waitForDetachedAttestation,
-  waitForRunInFlight,
+  awaitCurrentRunRequest,
+  isCurrentRunProof,
+  waitForAttestingRun,
 } from '@/background/detached-attestation';
 import { isPrimusBusyError } from '@/background/primus-error-codes';
+import {
+  beginAttestationAttempt,
+  clearEngineBusy,
+  endAttestationAttempt,
+  lastAlgorithmReplySample,
+  markEngineBusy,
+  readRunRequest,
+  readRunSnapshot,
+  readSettledOutcome,
+  requestPrimusResult,
+  resetEngineLeftBusy,
+  resetPrimusEngine,
+  shouldResetEngineAfter,
+} from '@/background/primus-engine';
 import { retryTransientTab } from '@/background/transient-tab-error';
 
 const ATTEST_TIMEOUT_MS = 10 * 60 * 1000;
@@ -55,6 +72,9 @@ const PRIMUS_ALGORITHM_PROGRESS_POLL_MS = 3_000;
 const SIGNED_OUT_FAST_FAIL_AFTER_MS = 25_000;
 const PRIMUS_OFFLINE_PROGRESS_AFTER_MS = 60_000;
 const PRIMUS_OFFLINE_STALL_TIMEOUT_MS = 4 * 60 * 1000;
+const PRIMUS_RESULT_POLL_AFTER_MS = 6_000;
+const PRIMUS_SILENT_STALL_MS = 60_000;
+const PRIMUS_WATCH_RESUME_GAP_MS = 15_000;
 const RUNTIME_GUARD_SCRIPT = 'kaito-runtime-guard.js';
 const PRIMUS_BRIDGE_SCRIPT = 'padoZKAttestationJSSDK.bundle.js';
 const PRIMUS_MARKER_SCRIPT = 'primus.js';
@@ -108,6 +128,7 @@ type SignedRequestPayload = {
 type PrimusStartPayload = SignedRequestPayload & {
   kaitoTemplate?: PrimusTemplateMetadata;
   kaitoRequestId?: string;
+  kaitoAttemptToken?: string;
 };
 
 type DataSourceRequestTemplate = {
@@ -181,17 +202,37 @@ export async function runAttestation(
 ): Promise<Attestation> {
   const payload = parseSignedRequest(signedRequest, template);
   if (options.kaitoRequestId) payload.kaitoRequestId = options.kaitoRequestId;
-  return runAttestationAttempts(guideUrl, payload, template, options);
+  const tabWatch: TabWatch = {};
+  try {
+    return await runAttestationAttempts(guideUrl, payload, template, options, tabWatch);
+  } finally {
+    tabWatch.stop?.();
+    await withLiveness(
+      (stillLive) => consumeRunOutcome(payload.kaitoRequestId, stillLive),
+      OUTCOME_READ_BUDGET_MS,
+    );
+  }
 }
+
+type TabWatch = { stop?: () => void };
 
 async function runAttestationAttempts(
   guideUrl: string,
   payload: PrimusStartPayload,
   template: PrimusTemplateMetadata | undefined,
   options: RunAttestationOptions,
+  tabWatch: TabWatch,
 ): Promise<Attestation> {
   let lastError: unknown;
   let boundedBudgetUsed = false;
+  let runDetached = false;
+  let detachNotified = false;
+  const onDetached = () => {
+    runDetached = true;
+    if (detachNotified) return;
+    detachNotified = true;
+    options.onDetached?.();
+  };
 
   for (let attempt = 0; attempt <= RUN_ATTESTATION_RETRIES; attempt += 1) {
     if (options.isCanceled?.()) {
@@ -200,9 +241,28 @@ async function runAttestationAttempts(
         : new Error('verification_interrupted: canceled by user');
     }
     try {
+      await waitForPreviousCleanup();
+      throwIfCanceled(options.isCanceled);
+      await withLiveness(
+        (stillLive) => consumeRunOutcome(payload.kaitoRequestId, stillLive),
+        OUTCOME_READ_BUDGET_MS,
+      );
+      throwIfCanceled(options.isCanceled);
+      const leftBusy =
+        (await withLiveness(
+          (stillLive) => resetEngineLeftBusy(stillLive),
+          SETTLE_CLEANUP_BUDGET_MS,
+        )) ?? 'still_running';
+      if (leftBusy === 'still_running') {
+        throw new Error('proof_engine_stalled: the previous Primus job could not be stopped');
+      }
       await clearPrimusAttestationState();
       await clearDetachedMarker();
       await chrome.storage.local.remove(PRIMUS_ALGORITHM_DEBUG_KEY).catch(() => undefined);
+      if (runDetached && lastError) throw lastError;
+      throwIfCanceled(options.isCanceled);
+      tabWatch.stop?.();
+      tabWatch.stop = undefined;
       options.onProgress?.('opening_page', 'Opening the platform page');
       let tabId = await ensureVerifierTab(guideUrl, options);
       await options.onTargetTab?.(tabId);
@@ -232,31 +292,73 @@ async function runAttestationAttempts(
         attempt,
         silent: Boolean(options.silent),
       });
+      throwIfCanceled(options.isCanceled);
       options.onProgress?.('generating_proof', 'Generating zk proof');
+      tabWatch.stop = watchTabRemoval(tabId, onDetached);
+      const prepared = await within(
+        (async () => {
+          await markEngineBusy(payload.kaitoRequestId);
+          await chrome.storage.local.set({
+            [PRIMUS_DAPP_TAB_ID_KEY]: tabId,
+            [PRIMUS_DISALLOW_TAB_CREATE_KEY]: true,
+          });
+          return true;
+        })(),
+        OUTCOME_READ_BUDGET_MS,
+      );
+      if (!prepared || options.isCanceled?.()) {
+        await within(
+          Promise.all([
+            clearEngineBusy(),
+            chrome.storage.local.remove(PRIMUS_DISALLOW_TAB_CREATE_KEY).catch(() => undefined),
+          ]),
+          OUTCOME_READ_BUDGET_MS,
+        );
+        throw new Error(
+          prepared
+            ? 'verification_interrupted: canceled mid-flight'
+            : 'proof_engine_stalled: extension storage did not answer before starting Primus',
+        );
+      }
+      const attemptToken = beginAttestationAttempt();
       const stopInterceptionWatch = watchPrimusInterceptionStart(tabId, template);
       const stopCaptureWatch = watchPrimusCaptureComplete(tabId);
       try {
         return await withAttestationTimeout(
-          executeAttestationWithTabCreatePolicy(tabId, payload, {
-            isCanceled: options.isCanceled,
-            onDetached: options.onDetached,
-            expectedKaitoRequestId: payload.kaitoRequestId,
-          }),
+          executeAttestationWithTabCreatePolicy(
+            tabId,
+            { ...payload, kaitoAttemptToken: attemptToken },
+            {
+              isCanceled: options.isCanceled,
+              onDetached,
+              expectedKaitoRequestId: payload.kaitoRequestId,
+              sdkVersion: PRIMUS_SDK_VERSION,
+            },
+          ),
           {
             onProgress: options.onProgress,
             isCanceled: options.isCanceled,
             signedOutCheck: options.signedOutCheck,
+            outcome: () => readSettledOutcome(payload.kaitoRequestId),
+            runRequest: () => readRunRequest(payload.kaitoRequestId),
+            runSnapshot: () => readRunSnapshot(payload.kaitoRequestId),
+            onSettled: () => endAttestationAttempt(attemptToken),
           },
         );
       } finally {
+        endAttestationAttempt(attemptToken);
         stopInterceptionWatch();
         stopCaptureWatch();
         stopCaptureTrace();
+        await within(
+          chrome.storage.local.remove(PRIMUS_DISALLOW_TAB_CREATE_KEY).catch(() => undefined),
+          OUTCOME_READ_BUDGET_MS,
+        );
       }
     } catch (error) {
       stopCaptureTrace();
       lastError = error;
-      if (isDetachedAttestationError(error)) {
+      if (isDetachedAttestationError(error) || runDetached) {
         throw error;
       }
       boundedBudgetUsed =
@@ -281,6 +383,7 @@ async function runAttestationAttempts(
         error: error instanceof Error ? error.message : String(error),
       });
       await delay(POST_NAVIGATION_SETTLE_MS);
+      if (runDetached) throw error;
     }
   }
 
@@ -352,24 +455,162 @@ function throwIfCanceled(isCanceled?: () => boolean): void {
   }
 }
 
+export type AttestationWatchOptions<T> = Pick<
+  RunAttestationOptions,
+  'onProgress' | 'isCanceled' | 'signedOutCheck'
+> & {
+  outcome?: () => Promise<{ value: T } | { failure: string; requestid?: string } | undefined>;
+  runRequest?: () => Promise<{ requestid?: string; attesting: boolean }>;
+  runSnapshot?: () => Promise<
+    | {
+        requestid?: string;
+        observed?: string;
+        outcome?: { value: T } | { failure: string; requestid?: string };
+      }
+    | undefined
+  >;
+  onSettled?: () => void;
+};
+
+const OUTCOME_READ_BUDGET_MS = 3_000;
+const UNREGISTERED_REQUEST_GRACE_MS = 5_000;
+const SETTLE_CLEANUP_BUDGET_MS = 15_000;
+const CLEANUP_ADMISSION_WAIT_MS = 20_000;
+function within<T>(work: Promise<T> | undefined, ms: number): Promise<T | undefined> {
+  if (!work) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
+}
+
+async function withLiveness<T>(
+  work: (stillLive: () => boolean) => Promise<T>,
+  ms: number,
+): Promise<T | undefined> {
+  let live = true;
+  const result = await within(
+    work(() => live),
+    ms,
+  );
+  live = false;
+  return result;
+}
+
+let settlingCleanup: { done: Promise<void>; abandon: () => void } | undefined;
+
+async function waitForPreviousCleanup(): Promise<void> {
+  const pending = settlingCleanup;
+  if (!pending) return;
+  const finished = await within(
+    pending.done.then(() => true),
+    CLEANUP_ADMISSION_WAIT_MS,
+  );
+  if (!finished) {
+    pending.abandon();
+    if (settlingCleanup === pending) settlingCleanup = undefined;
+  }
+}
+
 export async function withAttestationTimeout<T>(
   promise: Promise<T>,
-  options: Pick<RunAttestationOptions, 'onProgress' | 'isCanceled' | 'signedOutCheck'> = {},
+  options: AttestationWatchOptions<T> = {},
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watchdogTimer: ReturnType<typeof setInterval> | undefined;
+  let watchdogResolve: ((value: T) => void) | undefined;
   let watchdogReject: ((error: Error) => void) | undefined;
   let offlineRunningSince: number | undefined;
   let lastProgressMessage = '';
   let polling = false;
   let checkingSignedOut = false;
   let settled = false;
+  let lastSampleAt: number | undefined;
+  let resultPollingSince: number | undefined;
+  let resultPolls = 0;
+  let lastWatchTickAt = Date.now();
+  let resumedAt: number | undefined;
   const startedAt = Date.now();
   const progress = createEngineProgressTracker(startedAt);
-  const watchdog = new Promise<T>((_, reject) => {
+  let failureSeenAt: number | undefined;
+  let failureSeenKey: string | undefined;
+  let watchedRequestid: string | undefined;
+  let pendingObserved: { id: string; since: number } | undefined;
+  const readOutcome = async () =>
+    (await within(options.outcome?.(), OUTCOME_READ_BUDGET_MS)) ?? undefined;
+  const settleOr = async (
+    fallback: Error,
+    resolve: ((value: T) => void) | undefined,
+    reject: ((error: Error) => void) | undefined,
+  ) => {
+    const snapshot = await readOutcome();
+    if (settled) return;
+    if (snapshot && 'value' in snapshot) resolve?.(snapshot.value);
+    else reject?.(snapshot ? new Error(snapshot.failure) : fallback);
+  };
+  const resetWatchFor = (requestid: string) => {
+    watchedRequestid = requestid;
+    lastSampleAt = undefined;
+    resultPollingSince = undefined;
+    offlineRunningSince = undefined;
+  };
+  const rejectStalled = async (stalled: string) => {
+    if (options.runSnapshot) {
+      const snapshot = await within(options.runSnapshot(), OUTCOME_READ_BUDGET_MS);
+      if (settled || !snapshot) return;
+      if (snapshot.requestid !== undefined && snapshot.requestid !== watchedRequestid) {
+        pendingObserved = undefined;
+        resetWatchFor(snapshot.requestid);
+        return;
+      }
+      if (
+        snapshot.requestid === undefined &&
+        snapshot.observed !== undefined &&
+        snapshot.observed !== watchedRequestid
+      ) {
+        if (pendingObserved?.id !== snapshot.observed) {
+          pendingObserved = { id: snapshot.observed, since: Date.now() };
+        }
+        if (Date.now() - pendingObserved.since < UNREGISTERED_REQUEST_GRACE_MS) return;
+      } else {
+        pendingObserved = undefined;
+      }
+      const found = snapshot?.outcome;
+      if (found && 'value' in found) watchdogResolve?.(found.value);
+      else watchdogReject?.(new Error(found ? found.failure : stalled));
+      return;
+    }
+    if (options.runRequest) {
+      const current = await within(options.runRequest(), OUTCOME_READ_BUDGET_MS);
+      if (settled) return;
+      if (current?.requestid !== undefined && current.requestid !== watchedRequestid) {
+        resetWatchFor(current.requestid);
+        return;
+      }
+    }
+    await settleOr(new Error(stalled), watchdogResolve, watchdogReject);
+  };
+  const watchdog = new Promise<T>((resolve, reject) => {
+    watchdogResolve = resolve;
     watchdogReject = reject;
     watchdogTimer = setInterval(() => {
-      safeTrack(undefined, () => progress.tick(Date.now()));
+      const tickAt = Date.now();
+      if (tickAt - lastWatchTickAt >= PRIMUS_WATCH_RESUME_GAP_MS) {
+        resumedAt = tickAt;
+        if (resultPollingSince !== undefined) resultPollingSince = tickAt;
+        if (failureSeenAt !== undefined) failureSeenAt += tickAt - lastWatchTickAt;
+      }
+      lastWatchTickAt = tickAt;
+      safeTrack(undefined, () => progress.tick(tickAt));
       if (options.isCanceled?.()) {
         watchdogReject?.(new Error('verification_interrupted: canceled mid-flight'));
         return;
@@ -410,15 +651,103 @@ export async function withAttestationTimeout<T>(
       polling = true;
       let readDebug: PrimusAlgorithmDebug | undefined;
       void readPrimusAlgorithmDebug(startedAt)
-        .then((debug) => {
+        .then(async (rowDebug) => {
+          const run = await within(options.runRequest?.(), OUTCOME_READ_BUDGET_MS);
+          if (run?.requestid !== undefined && run.requestid !== watchedRequestid) {
+            resetWatchFor(run.requestid);
+          }
+          if (
+            options.runRequest &&
+            rowDebug?.requestid !== undefined &&
+            rowDebug.requestid !== run?.requestid
+          ) {
+            rowDebug = undefined;
+          }
+          const reply = normalizeAlgorithmDebug(lastAlgorithmReplySample());
+          const replyMatches =
+            !options.runRequest ||
+            (run?.requestid !== undefined && reply?.requestid === run.requestid);
+          const debug =
+            replyMatches &&
+            reply?.at !== undefined &&
+            reply.at > startedAt &&
+            reply.at <= Date.now() &&
+            reply.at > (rowDebug?.at ?? 0)
+              ? { ...rowDebug, ...reply, details: reply.details ?? rowDebug?.details }
+              : rowDebug;
           readDebug = debug;
+          const now = Date.now();
+          const previousSampleAt = lastSampleAt;
+          if (debug) {
+            const writtenAt = typeof debug.at === 'number' ? Math.min(debug.at, now) : now;
+            lastSampleAt = Math.max(lastSampleAt ?? writtenAt, writtenAt);
+          }
+          if (run?.attesting && lastSampleAt === undefined) lastSampleAt = now;
+          const sampleAdvanced =
+            previousSampleAt !== undefined &&
+            lastSampleAt !== undefined &&
+            lastSampleAt > previousSampleAt;
+          const silentMs = lastSampleAt === undefined ? 0 : now - lastSampleAt;
+          if (lastSampleAt !== undefined && silentMs >= PRIMUS_RESULT_POLL_AFTER_MS) {
+            requestPrimusResult();
+            resultPolls += 1;
+            resultPollingSince = sampleAdvanced ? now : (resultPollingSince ?? now);
+          } else {
+            resultPollingSince = undefined;
+          }
+          if (options.outcome && !settled) {
+            const snapshot = await readOutcome();
+            if (settled) return;
+            if (snapshot && 'value' in snapshot) {
+              watchdogResolve?.(snapshot.value);
+              return;
+            }
+            const failureKey = snapshot ? (snapshot.requestid ?? snapshot.failure) : undefined;
+            if (failureKey !== failureSeenKey) {
+              failureSeenKey = failureKey;
+              failureSeenAt = failureKey ? Date.now() : undefined;
+            }
+            if (
+              snapshot &&
+              failureSeenAt !== undefined &&
+              Date.now() - failureSeenAt >= PRIMUS_SILENT_STALL_MS
+            ) {
+              const confirm = await readOutcome();
+              if (settled) return;
+              if (confirm && 'value' in confirm) {
+                watchdogResolve?.(confirm.value);
+                return;
+              }
+              if (confirm && (confirm.requestid ?? confirm.failure) === failureSeenKey) {
+                watchdogReject?.(new Error(confirm.failure));
+                return;
+              }
+              failureSeenKey = undefined;
+              failureSeenAt = undefined;
+            }
+          }
+          if (
+            resultPollingSince !== undefined &&
+            Date.now() - resultPollingSince >= PRIMUS_SILENT_STALL_MS
+          ) {
+            const at = Date.now();
+            await rejectStalled(
+              safeTrack(
+                `proof_engine_stalled: Primus stopped answering for ${Math.round(silentMs / 1000)}s`,
+                () => {
+                  progress.sample(debug, at);
+                  return `${progress.stalledMessage(at)} result_polls=${Math.min(resultPolls, 999)}`;
+                },
+              ),
+            );
+            return;
+          }
           const offline = debug?.details?.offline;
           const online = debug?.details?.online;
           if (!offline) {
             offlineRunningSince = undefined;
             return;
           }
-          const now = Date.now();
           const offlineStatus = String(offline.statusDescription || '').toUpperCase();
           const onlineStatus = String(online?.statusDescription || '').toUpperCase();
           if (offlineStatus !== 'RUNNING') {
@@ -440,16 +769,19 @@ export async function withAttestationTimeout<T>(
             }
           }
 
-          if (elapsedMs >= PRIMUS_OFFLINE_STALL_TIMEOUT_MS) {
-            watchdogReject?.(
-              new Error(
-                safeTrack(
-                  `proof_engine_stalled: Primus offline proof generation did not finish after ${elapsedSeconds}s`,
-                  () => {
-                    progress.sample(debug, now);
-                    return progress.stalledMessage(now);
-                  },
-                ),
+          if (
+            elapsedMs >= PRIMUS_OFFLINE_STALL_TIMEOUT_MS &&
+            (resumedAt === undefined || now - resumedAt >= PRIMUS_SILENT_STALL_MS)
+          ) {
+            const kind = safeTrack<EngineStallKind>('not_reporting', () => {
+              progress.sample(debug, now);
+              return progress.kind(now);
+            });
+            if (kind === 'advancing') return;
+            await rejectStalled(
+              safeTrack(
+                `proof_engine_stalled: Primus offline proof generation did not finish after ${elapsedSeconds}s`,
+                () => progress.stalledMessage(now),
               ),
             );
           }
@@ -464,25 +796,61 @@ export async function withAttestationTimeout<T>(
     }, PRIMUS_ALGORITHM_PROGRESS_POLL_MS);
   });
   try {
-    return await Promise.race([
+    const value = await Promise.race([
       promise,
       watchdog,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              new Error(
-                `primus_attestation_total_timeout ${safeTrack('', () => progress.evidence(Date.now()))}`.trim(),
-              ),
+      new Promise<T>((resolve, reject) => {
+        timer = setTimeout(() => {
+          void settleOr(
+            new Error(
+              `primus_attestation_total_timeout ${safeTrack('', () => progress.evidence(Date.now()))}`.trim(),
             ),
-          RUN_ATTESTATION_TOTAL_TIMEOUT_MS,
-        );
+            resolve,
+            reject,
+          );
+        }, RUN_ATTESTATION_TOTAL_TIMEOUT_MS);
       }),
     ]);
+    settled = true;
+    options.onSettled?.();
+    await within(clearEngineBusy(), OUTCOME_READ_BUDGET_MS);
+    return value;
   } catch (error) {
-    await clearPrimusAttestationState();
-    await clearDetachedMarker();
-    throw error;
+    settled = true;
+    options.onSettled?.();
+    let effective = error;
+    const message = error instanceof Error ? error.message : String(error);
+    if (/\b(attestation_timeout|primus_attestation_no_response)\b/.test(message)) {
+      const snapshot = await readOutcome();
+      if (snapshot && 'value' in snapshot) {
+        await within(clearEngineBusy(), OUTCOME_READ_BUDGET_MS);
+        return snapshot.value;
+      }
+      if (snapshot) effective = new Error(snapshot.failure);
+    }
+    let live = true;
+    const stillLive = () => live;
+    const cleanup = (async () => {
+      const engine = shouldResetEngineAfter(effective)
+        ? await resetPrimusEngine(stillLive)
+        : undefined;
+      if (engine !== 'still_running' && live) {
+        await clearPrimusAttestationState();
+        if (live) await clearDetachedMarker();
+      }
+    })().catch(() => undefined);
+    const entry = {
+      done: cleanup,
+      abandon: () => {
+        live = false;
+      },
+    };
+    settlingCleanup = entry;
+    void cleanup.finally(() => {
+      if (settlingCleanup === entry) settlingCleanup = undefined;
+    });
+    await within(cleanup, SETTLE_CLEANUP_BUDGET_MS);
+    throw effective;
   } finally {
     settled = true;
     if (timer) {
@@ -755,33 +1123,56 @@ export async function clearPrimusAttestationState(): Promise<void> {
     .catch(() => undefined);
 }
 
+function normalizeRecoveryError(waitError: unknown): unknown {
+  if (isTabDetachedError(waitError)) return waitError;
+  const message = waitError instanceof Error ? waitError.message : String(waitError);
+  if (/has not been initialized/i.test(message)) {
+    return new Error(`primus_algorithm_not_initialized (resumed after frame loss) ${message}`);
+  }
+  return isDetachedAttestationError(waitError) ? new Error(message) : waitError;
+}
+
+export async function resumeRunInFlight(
+  detachedOptions: DetachedWaitOptions,
+): Promise<Attestation | undefined> {
+  try {
+    return await waitForAttestingRun(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+  } catch (waitError) {
+    throw normalizeRecoveryError(waitError);
+  }
+}
+
+async function resolveCurrentRunRequest(
+  detachedOptions: DetachedWaitOptions,
+): Promise<Attestation | undefined> {
+  try {
+    return await awaitCurrentRunRequest(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+  } catch (waitError) {
+    throw normalizeRecoveryError(waitError);
+  }
+}
+
 async function executeAttestationWithTabCreatePolicy(
   tabId: number,
   payload: PrimusStartPayload,
   detachedOptions: DetachedWaitOptions = {},
 ): Promise<Attestation> {
-  await chrome.storage.local.set({
-    [PRIMUS_DAPP_TAB_ID_KEY]: tabId,
-    [PRIMUS_DISALLOW_TAB_CREATE_KEY]: true,
-  });
   try {
     return await executeAttestation(tabId, payload, true, detachedOptions);
   } catch (error) {
     if (!isPrimusBusyError(error)) throw error;
-    let inFlight: Attestation | undefined;
-    try {
-      inFlight = await waitForRunInFlight(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
-    } catch (waitError) {
-      throw isDetachedAttestationError(waitError)
-        ? new Error(waitError instanceof Error ? waitError.message : String(waitError))
-        : waitError;
-    }
+    const inFlight = await resumeRunInFlight(detachedOptions);
     if (!inFlight) throw error;
     return inFlight;
-  } finally {
-    await consumeRunOutcome(payload.kaitoRequestId);
-    await chrome.storage.local.remove(PRIMUS_DISALLOW_TAB_CREATE_KEY).catch(() => undefined);
   }
+}
+
+function watchTabRemoval(tabId: number, onRemoved: () => void): () => void {
+  const listener = (removedTabId: number) => {
+    if (removedTabId === tabId) onRemoved();
+  };
+  chrome.tabs.onRemoved.addListener(listener);
+  return () => chrome.tabs.onRemoved.removeListener(listener);
 }
 
 export async function readJsonFromVerifierPage<T>(
@@ -1100,9 +1491,10 @@ async function ensureVerifierTabOnce(
 
   const replaced = options.forceCreateTab ? verifierTabsByKey.get(tabKey) : undefined;
   const windowId = await liveWindowId(options.windowId);
-  const created = await retryTransientTab(() =>
-    chrome.tabs.create({ url: guideUrl, active: !options.silent, windowId }),
-  );
+  const created = await retryTransientTab(() => {
+    throwIfCanceled(options.isCanceled);
+    return chrome.tabs.create({ url: guideUrl, active: !options.silent, windowId });
+  });
   if (typeof created.id !== 'number') {
     throw new Error('verifier_tab_create_failed');
   }
@@ -2247,6 +2639,7 @@ async function executeAttestation(
     sitePrefetchOwnsRequests = host ? hasMainWorldPrefetch(host) : false;
   } catch {}
   for (let attempt = 0; attempt <= EXECUTE_ATTESTATION_RETRIES; attempt += 1) {
+    throwIfCanceled(detachedOptions.isCanceled);
     try {
       await writeExecuteDebug('before_execute_script', { attempt });
       [result] = await chrome.scripting.executeScript({
@@ -2264,7 +2657,7 @@ async function executeAttestation(
           prefetchOwnedExpressions,
         ],
         func: async (
-          attestationPayload: SignedRequestPayload,
+          attestationPayload: SignedRequestPayload & { kaitoAttemptToken?: string },
           timeoutMs: number,
           responseTimeoutMs: number,
           sdkVersion: string,
@@ -2760,6 +3153,13 @@ async function executeAttestation(
                 return;
               }
 
+              if (
+                (data.name === 'getAttestationRes' || data.name === 'startAttestationRes') &&
+                !startRequested
+              ) {
+                return;
+              }
+
               if (data.name === 'getAttestationRes') {
                 if (!data.params?.result) {
                   if (retryWhenAlgorithmNotReady(data.params?.errorData)) {
@@ -2786,7 +3186,7 @@ async function executeAttestation(
                       target: 'kaitoPadoExtension',
                       origin: 'padoZKAttestationJSSDK',
                       name: 'getAttestationResultTimeout',
-                      params: {},
+                      params: { kaitoAttemptToken: attestationPayload?.kaitoAttemptToken },
                     },
                     '*',
                   );
@@ -2850,6 +3250,7 @@ async function executeAttestation(
                 params: {
                   sdkVersion,
                   clientType,
+                  kaitoAttemptToken: attestationPayload?.kaitoAttemptToken,
                 },
               },
               '*',
@@ -2868,6 +3269,8 @@ async function executeAttestation(
         if (!tab) {
           return waitForDetachedAttestation(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
         }
+        const resumedNoResult = await resumeRunInFlight(detachedOptions);
+        if (resumedNoResult) return resumedNoResult;
         if (attempt >= EXECUTE_ATTESTATION_RETRIES) {
           break;
         }
@@ -2879,6 +3282,8 @@ async function executeAttestation(
         await waitForTabReady(tabId);
         await waitForTabToSettle(tabId);
         await ensurePrimusBridge(tabId);
+        const resumedAfterSettle = await resumeRunInFlight(detachedOptions);
+        if (resumedAfterSettle) return resumedAfterSettle;
         result = undefined;
         continue;
       }
@@ -2892,6 +3297,10 @@ async function executeAttestation(
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
       if (isTransientFrameError(error) && !tab) {
         return waitForDetachedAttestation(PRIMUS_RESPONSE_TIMEOUT_MS, detachedOptions);
+      }
+      if (tab && isTransientFrameError(error)) {
+        const resumedFrame = await resumeRunInFlight(detachedOptions);
+        if (resumedFrame) return resumedFrame;
       }
       if (!tab || !isTransientFrameError(error) || attempt === EXECUTE_ATTESTATION_RETRIES) {
         throw error;
@@ -2919,6 +3328,8 @@ async function executeAttestation(
           throw bridgeError;
         }
       });
+      const resumedAfterNavigation = await resumeRunInFlight(detachedOptions);
+      if (resumedAfterNavigation) return resumedAfterNavigation;
     }
   }
 
@@ -2937,9 +3348,27 @@ async function executeAttestation(
       await injectFreshBridgeScripts(tabId);
       return executeAttestation(tabId, payload, false, detachedOptions);
     }
+    if (
+      payload.kaitoRequestId &&
+      /^(-?\d+:|primus_(start|attestation)_failed\b)/.test(bridgeResult.error)
+    ) {
+      const current = await resolveCurrentRunRequest(detachedOptions);
+      if (current) return current;
+    }
     throw new Error(bridgeResult.error);
   }
   logDev('bridge attestation keys', bridgeResult.keys);
+  if (payload.kaitoRequestId) {
+    const current = await within(
+      isCurrentRunProof(bridgeResult.attestation, payload.kaitoRequestId),
+      OUTCOME_READ_BUDGET_MS,
+    );
+    if (!current) {
+      const followed = await resolveCurrentRunRequest(detachedOptions);
+      if (followed) return followed;
+      throw new Error('primus_stale_reply: the page returned a proof this run did not record');
+    }
+  }
   return bridgeResult.attestation;
 }
 
@@ -2958,9 +3387,11 @@ function isTransientFrameError(error: unknown): boolean {
 const RETRYABLE_ATTESTATION_ERRORS: readonly RegExp[] = [
   /30004[\s\S]*ParseJsonError/,
   /\b10003\b[\s\S]*PrimusServerNetworkError/,
+  /\b10004\b[\s\S]*TlsNetworkError/,
   /\b50003\b[\s\S]*PlainThreadException/,
   /\b00014\b/,
   /\b30001\b[\s\S]*status code error:\s*(429|5\d\d)\b/,
+  /primus_stale_reply/,
 ];
 
 function isRetryableAttestationError(error: unknown): boolean {
@@ -2977,7 +3408,10 @@ function isSlowTimeoutAttestationError(error: unknown): boolean {
 
 function isAttestorNetworkError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /\b10003\b[\s\S]*PrimusServerNetworkError/.test(message);
+  return (
+    /\b10003\b[\s\S]*PrimusServerNetworkError/.test(message) ||
+    /\b10004\b[\s\S]*TlsNetworkError/.test(message)
+  );
 }
 
 function isTransientInitAttestationError(error: unknown): boolean {

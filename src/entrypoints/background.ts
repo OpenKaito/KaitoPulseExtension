@@ -55,6 +55,12 @@ import {
 } from '@/background/trading-visibility-handlers';
 import { handleAcceptTerms } from '@/background/terms-handlers';
 import { clearPrimusAttestationState } from '@/background/primus-adapter';
+import {
+  forwardPageTimeoutStop,
+  isPageTimeoutStop,
+  isStaleAttemptStart,
+  noteAlgorithmReply,
+} from '@/background/primus-engine';
 import { openVerifyWindow, returnToOriginTabAfterVerify } from '@/background/popup-window';
 import { cleanExpectedAccountId, setExpectedAccount } from '@/background/expected-account';
 import { guardVendorMessageListeners } from '@/background/vendor-listener-guard';
@@ -498,7 +504,18 @@ export default defineBackground({
 
     void clearPrimusAttestationState().catch(() => undefined);
 
-    guardVendorMessageListeners(chrome.runtime.onMessage, isKaitoMessage);
+    chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+      noteAlgorithmReply(message);
+      if (isPageTimeoutStop(message) && !isStaleAttemptStart(message)) {
+        void forwardPageTimeoutStop(message, sender).catch(() => undefined);
+      }
+      return false;
+    });
+    guardVendorMessageListeners(
+      chrome.runtime.onMessage,
+      (message) =>
+        isKaitoMessage(message) || isStaleAttemptStart(message) || isPageTimeoutStop(message),
+    );
     console.log('[TIMING] before importScripts', performance.now());
     try {
       (globalThis as unknown as { importScripts: (...urls: string[]) => void }).importScripts(

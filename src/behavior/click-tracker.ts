@@ -72,8 +72,11 @@ export class ClickTracker {
       },
     });
 
-    const quotedCard = target.closest(SELECTORS.QUOTED_TWEET) as HTMLElement | null;
-    const isQuoted = Boolean(quotedCard && quotedCard.querySelector(SELECTORS.AVATAR));
+    const quoteFrame = target.closest('[data-slot="embedded-tweet-frame"]') as HTMLElement | null;
+    const quotedCard = quoteFrame ?? (target.closest(SELECTORS.QUOTED_TWEET) as HTMLElement | null);
+    const isQuoted = Boolean(
+      quoteFrame || (quotedCard && quotedCard.querySelector(SELECTORS.AVATAR)),
+    );
     const attentionRoot = isQuoted ? quotedCard! : article;
     const tweetId = getArticleTweetId(attentionRoot);
     if (!tweetId) return;

@@ -59,6 +59,8 @@ export async function getStoredSession(): Promise<StoredSession | undefined> {
   return readPrivateValue<StoredSession>('session');
 }
 
+const ATTESTATION_OUTCOMES_KEY = 'kaitoAttestationOutcomes';
+
 export async function setStoredSession(session: StoredSession): Promise<void> {
   await migratePrivateStorage();
   await writePrivateValue('session', session);
@@ -78,6 +80,7 @@ export async function clearStoredSession(): Promise<void> {
 
     verifySnapshotItem.removeValue(),
     bootstrapFreshAtItem.removeValue(),
+    chrome.storage.local.remove(ATTESTATION_OUTCOMES_KEY).catch(() => undefined),
   ]);
 }
 

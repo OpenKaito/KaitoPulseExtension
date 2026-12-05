@@ -11,8 +11,20 @@
   position: relative !important;
 }
 
+.signal-avatar-host.absolute {
+  position: absolute !important;
+}
+
 [data-testid='HoverCard'] .signal-avatar-host {
   margin-bottom: 14px;
+}
+
+[data-base-ui-portal] [data-side] .signal-avatar-host {
+  margin-bottom: 14px;
+}
+
+[data-slot='embedded-tweet-frame'] div:has(.signal-avatar-host) {
+  overflow: visible !important;
 }
 
 [data-testid='Tweet-User-Avatar']:has(.signal-avatar-host) {

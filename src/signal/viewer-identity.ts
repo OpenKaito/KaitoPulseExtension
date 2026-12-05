@@ -10,7 +10,9 @@ const logger = createLogger('viewer');
 
 export function deriveViewerHandle(doc: Document): string | null {
   const accountButton = doc.querySelector(SIGNAL_DOM_SELECTORS.ACCOUNT_SWITCHER);
-  const avatarRoot = accountButton?.querySelector(SIGNAL_DOM_SELECTORS.AVATAR_CONTAINER);
+  const avatarRoot =
+    accountButton?.querySelector(SIGNAL_DOM_SELECTORS.AVATAR_CONTAINER) ??
+    (accountButton?.querySelector(':scope > .x-avatar') ? accountButton : null);
   if (avatarRoot instanceof HTMLElement) {
     const handle = getAvatarRootHandle(avatarRoot);
     if (handle) return handle;
@@ -37,6 +39,7 @@ class ViewerIdentityTracker {
   private doc: Document | null = null;
   private observer: MutationObserver | null = null;
   private lastHandle: string | null = null;
+  private lastPendingId: string | null = null;
   private idWaitToken = 0;
 
   start(doc: Document): void {
@@ -62,6 +65,7 @@ class ViewerIdentityTracker {
     this.idWaitToken++;
     this.doc = null;
     this.lastHandle = null;
+    this.lastPendingId = null;
   }
 
   private tryDerive(): boolean {
@@ -71,7 +75,12 @@ class ViewerIdentityTracker {
     const cookieId = deriveViewerId(this.doc);
 
     if (!handle) {
-      if (cookieId) void this.persist(null, cookieId);
+      if (cookieId && cookieId !== this.lastPendingId) {
+        this.lastPendingId = cookieId;
+        void this.persist(null, cookieId).then((saved) => {
+          if (!saved && this.lastPendingId === cookieId) this.lastPendingId = null;
+        });
+      }
       return false;
     }
     if (handle === this.lastHandle) return true;
@@ -91,7 +100,7 @@ class ViewerIdentityTracker {
     });
   }
 
-  private async persist(handle: string | null, id: string | null): Promise<void> {
+  private async persist(handle: string | null, id: string | null): Promise<boolean> {
     let existing: ViewerIdentity | null = null;
     if (id === null || handle === null) {
       try {
@@ -99,7 +108,7 @@ class ViewerIdentityTracker {
       } catch {}
     }
     if (id === null && existing?.handle === handle && existing.id) {
-      return;
+      return true;
     }
     const effectiveHandle = handle ?? resolveInheritedHandle(existing, id);
     const value: ViewerIdentity = { handle: effectiveHandle, id, updatedAt: Date.now() };
@@ -107,7 +116,10 @@ class ViewerIdentityTracker {
       await viewerItem.setValue(value);
 
       logger.log(`viewer @${effectiveHandle ?? '?'} id=${id ?? 'pending'}`);
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 import {
   extractTidPairs,
   TID_MAP_MESSAGE,
+  TID_MAP_REPLAY_REQUEST,
   type TidMapMessage,
   type TidPair,
 } from '@/signal/graphql-id-extractor';
@@ -29,12 +30,42 @@ export default defineContentScript({
 });
 
 const INSTALL_FLAG = '__kaitoTidInterceptorInstalled';
+const HARVESTED_CAP = 5_000;
+const harvested = new Map<string, string>();
 
 function shouldInspect(url: string): boolean {
   return (
     url.includes('/i/api/') ||
     url.includes('/graphql/') ||
     /\/\/api\.(?:x|twitter)\.com\//.test(url)
+  );
+}
+
+function remember(pairs: TidPair[]): void {
+  for (const pair of pairs) {
+    harvested.delete(pair.handle);
+    harvested.set(pair.handle, pair.id);
+  }
+  for (const handle of harvested.keys()) {
+    if (harvested.size <= HARVESTED_CAP) break;
+    harvested.delete(handle);
+  }
+}
+
+const REPLAY_INTERVAL_MS = 1_000;
+let lastReplayAt = Number.NEGATIVE_INFINITY;
+let replayTimer: ReturnType<typeof setTimeout> | undefined;
+
+function replayHarvested(): void {
+  if (replayTimer !== undefined) return;
+  const wait = lastReplayAt + REPLAY_INTERVAL_MS - Date.now();
+  replayTimer = setTimeout(
+    () => {
+      replayTimer = undefined;
+      lastReplayAt = Date.now();
+      if (harvested.size > 0) post(Array.from(harvested, ([handle, id]) => ({ handle, id })));
+    },
+    Math.max(0, wait),
   );
 }
 
@@ -70,7 +101,10 @@ function safeParse(text: string): unknown {
 
 function harvestFromJson(json: unknown, url: string): void {
   const pairs = extractTidPairs(json);
-  if (pairs.length > 0) post(pairs);
+  if (pairs.length > 0) {
+    remember(pairs);
+    post(pairs);
+  }
 
   const op = graphqlOperationName(url);
   if (op && DEFAULT_SERVE_SET_OPERATIONS.has(op)) postServeSet(json, op);
@@ -119,6 +153,10 @@ function installInterceptor(): void {
 
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
+    if ((event.data as { source?: unknown } | null)?.source === TID_MAP_REPLAY_REQUEST) {
+      replayHarvested();
+      return;
+    }
     if (!isGraphqlPrefetchRequest(event.data)) return;
     forceGraphqlPrefetch(event.data.operation);
   });

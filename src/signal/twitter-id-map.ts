@@ -1,5 +1,9 @@
 import { createLogger } from './logger';
-import { TID_MAP_MESSAGE, type TidMapMessage } from './graphql-id-extractor';
+import {
+  TID_MAP_MESSAGE,
+  TID_MAP_REPLAY_REQUEST,
+  type TidMapMessage,
+} from './graphql-id-extractor';
 
 const logger = createLogger('tid-map');
 
@@ -24,6 +28,9 @@ class TwitterIdMap {
     if (this.listening) return;
     window.addEventListener('message', this.onMessage);
     this.listening = true;
+    try {
+      window.postMessage({ source: TID_MAP_REPLAY_REQUEST }, window.location.origin);
+    } catch {}
   }
 
   stop(): void {

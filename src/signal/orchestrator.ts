@@ -39,6 +39,9 @@ import {
   getArticleAuthorProfile,
   getArticleTweetId,
   getArticleNoticeAnchor,
+  findArticleUserName,
+  findTimestampAnchor,
+  NAME_LINK_SELECTOR,
 } from './dom/adapter';
 import { resolveTwitterId } from './identity';
 import { hostPrefersDark } from './host-theme';
@@ -298,7 +301,7 @@ export class Orchestrator {
   }
 
   private injectNameTag(article: HTMLElement, id: string): boolean {
-    const userName = article.querySelector(SELECTORS.USER_NAME) as HTMLElement | null;
+    const userName = findArticleUserName(article);
     if (!userName) return false;
     if (userName.querySelector(`[${DOM_ATTRS.NAMETAG_INJECTED_FLAG}]`)) return false;
 
@@ -307,14 +310,13 @@ export class Orchestrator {
     tag.setAttribute(DOM_ATTRS.NAMETAG_INJECTED_FLAG, id);
     tag.setAttribute(DOM_ATTRS.SURFACE, 'nametag.feed');
 
-    const time = userName.querySelector('time');
-    const timeAnchor = time?.closest('a') ?? null;
-    if (timeAnchor && userName.contains(timeAnchor)) {
-      timeAnchor.insertAdjacentElement('afterend', tag);
-    } else if (time && userName.contains(time)) {
-      time.parentElement?.appendChild(tag);
+    const stamp = findTimestampAnchor(userName);
+    if (stamp?.tagName === 'A') {
+      stamp.insertAdjacentElement('afterend', tag);
+    } else if (stamp) {
+      stamp.parentElement?.appendChild(tag);
     } else {
-      const nameLink = userName.querySelector('a[role="link"][href^="/"]');
+      const nameLink = userName.querySelector(NAME_LINK_SELECTOR);
       let nameLine: HTMLElement | null = nameLink as HTMLElement | null;
       while (nameLine && nameLine.parentElement !== userName) {
         nameLine = nameLine.parentElement;
@@ -342,7 +344,8 @@ export class Orchestrator {
     if (!tweetId) return false;
 
     const caret = article.querySelector(SELECTORS.MORE_MENU) as HTMLElement | null;
-    const caretCell = caret?.parentElement?.parentElement ?? null;
+    const xweb = caret?.matches('button[data-slot="xds-menu-trigger"]') ?? false;
+    const caretCell = (xweb ? caret?.parentElement : caret?.parentElement?.parentElement) ?? null;
     const flexRow = caretCell?.parentElement ?? null;
     if (!flexRow || !caretCell) return false;
     if (flexRow.querySelector(`[${DOM_ATTRS.AD_FLAG_INJECTED_FLAG}]`)) return false;
@@ -350,7 +353,8 @@ export class Orchestrator {
     const btn = createAdFlagButtonElement(tweetId, hostPrefersDark(this.document));
     btn.setAttribute(DOM_ATTRS.AD_FLAG_INJECTED_FLAG, tweetId);
     btn.setAttribute(DOM_ATTRS.SURFACE, 'adFlag.feed');
-    flexRow.insertBefore(btn, caretCell);
+    if (xweb) caretCell.insertBefore(btn, caretCell.firstChild);
+    else flexRow.insertBefore(btn, caretCell);
 
     const notice = this.injectAdFlagNotice(article, tweetId);
     this.adFlagPopover.register(btn, tweetId);
@@ -671,8 +675,9 @@ export class Orchestrator {
     if (card.querySelector(`[${DOM_ATTRS.STATS_INJECTED_FLAG}]`)) return;
 
     const followingLink = card.querySelector(SELECTORS.HOVER_CARD_FOLLOWING_LINK);
-    const followingRow = followingLink?.parentElement?.parentElement;
-    const followingRowWrap = followingRow?.parentElement;
+    const followingRowWrap = followingLink?.closest('[data-base-ui-portal]')
+      ? followingLink.parentElement
+      : followingLink?.parentElement?.parentElement?.parentElement;
     if (!followingRowWrap) return;
 
     const isDark = hostPrefersDark(document);
@@ -700,7 +705,7 @@ export class Orchestrator {
   }
 
   private findHoverCardNameLink(card: HTMLElement, handle: string): HTMLElement | null {
-    for (const link of card.querySelectorAll('a[role="link"][href^="/"]')) {
+    for (const link of card.querySelectorAll(NAME_LINK_SELECTOR)) {
       const anchor = link as HTMLAnchorElement;
       const segments = (anchor.getAttribute('href') || '').split('/').filter(Boolean);
       if (segments.length !== 1 || segments[0].toLowerCase() !== handle) continue;

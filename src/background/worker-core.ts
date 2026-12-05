@@ -8,6 +8,8 @@ import { ENV, logDev } from '@/lib/env';
 import { createUninstallUrlSync, type StoredUninstallToken } from './uninstall-url';
 import { readPrivateValue, removePrivateValue, writePrivateValue } from './private-storage';
 import { ensurePrimusIdentity } from './primus-identity';
+import { checkPrimusReachable } from './primus-reachability';
+import { isPrimusConnectivityFailure } from '@/shared/primus-connectivity';
 import {
   clearLastResult,
   clearStoredSession,
@@ -1242,6 +1244,10 @@ async function runProofFlowUnlocked(
         verifiedAt: read.verifiedAt,
       };
     } else {
+      const primusReachable = checkPrimusReachable().then(
+        () => undefined,
+        (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
+      );
       // Run the eligibility preflight BEFORE signing. A doomed account (not Premium,
       // not linked, not logged in, no analytics access) then fails fast WITHOUT
       // burning a Primus attestation (quota is appId-shared) or starting the
@@ -1261,6 +1267,9 @@ async function runProofFlowUnlocked(
           linkedAccountId,
           windowId: options.ownerWindowId,
           forceCreateTab: retryAfterFailure,
+          isCanceled: () =>
+            activeProofSession?.verifierId === verifierId &&
+            Boolean(activeProofSession.interruptedError),
           onXCreatorRewardsPage: (page) => {
             creatorRewardsOutcome = authedCall((token) =>
               api.submitXCreatorRewardsSnapshot(token, page),
@@ -1295,6 +1304,7 @@ async function runProofFlowUnlocked(
       const sign = await authedCall((token) => api.signRequest(token, verifierId));
       throwIfProofInterrupted(verifierId);
       summary.requestId = sign.requestId;
+      if (await primusReachable) await checkPrimusReachable();
       await ensurePrimusIdentity();
       throwIfProofInterrupted(verifierId);
       state.lastResult = { ...summary };
@@ -2132,7 +2142,9 @@ function proofErrorUserMessage(error: NonNullable<ProofRunSummary['error']>): st
     case 'proof_engine_stalled':
       return 'Proof generation stalled. Retry after the page is stable.';
     case 'network_error':
-      return 'The proof service reported a network issue. Please retry.';
+      return isPrimusConnectivityFailure(error.message)
+        ? "Can't reach Primus, the service that generates your proof. Turn off any VPN, proxy or ad-blocking DNS, or switch networks, then retry."
+        : 'The proof service reported a network issue. Please retry.';
     case 'proof_quota_exhausted':
       return 'Primus proof quota exhausted for this appId. Retrying will not help — contact Primus to raise the limit.';
     case 'timeout':
@@ -2156,7 +2168,10 @@ function classifyProofError(message: string, reason?: string, status?: number): 
     return 'proof_quota_exhausted';
   }
   if (text.includes('sign_in_required')) return 'sign_in_required';
-  if (text.includes('primus_identity_initialization_failed')) return 'proof_initialization_failed';
+  if (text.includes('primus_unreachable')) return 'network_error';
+  if (text.includes('primus_identity_initialization_failed')) {
+    return text.includes('fetch_error') ? 'network_error' : 'proof_initialization_failed';
+  }
   if (
     text.includes('primus_algorithm_not_initialized') ||
     text.includes('primus_bridge_unavailable') ||

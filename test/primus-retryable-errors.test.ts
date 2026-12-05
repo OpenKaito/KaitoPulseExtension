@@ -68,12 +68,13 @@ test('an uninitialised algorithm is a bounded transient retry, separate from the
   assert.equal(isTransientInitAttestationError(new Error('verification_interrupted: tab closed')), false);
 });
 
-test('an attestor network failure is retried at most once, a proxy connect failure not at all', () => {
+test('attestor and proxy network failures share the single bounded retry', () => {
   const serverNet = new Error('unknown_error 10003 run_client do_offline exception: [PrimusServerNetworkError] recv error');
   assert.equal(isRetryableAttestationError(serverNet), true);
   assert.equal(isAttestorNetworkError(serverNet), true);
   const proxy = new Error('0: {"retcode":"2","retdesc":"10004:run_client do_online exception: [TlsNetworkError]connect to proxy error"}');
-  assert.equal(isRetryableAttestationError(proxy), false);
+  assert.equal(isRetryableAttestationError(proxy), true);
+  assert.equal(isAttestorNetworkError(proxy), true);
   assert.equal(isTransientInitAttestationError(proxy), false);
   assert.equal(isAttestorNetworkError(new Error('timeout 00014 The process did not respond within 2 minutes.')), false);
 });

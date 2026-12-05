@@ -70,7 +70,7 @@ export const SELECTOR_NOTES: Partial<Record<SelectorOverrideKey, string>> = {
   AVATAR_CONTAINER_KNOWN:
     'As the avatar container but excludes the "unknown" placeholder a hover card shows before it resolves the user — so we never badge an unresolved card avatar.',
   FOLLOW_CONTROL:
-    'x.com follow/unfollow control. The testid carries the numeric user id: <id>-follow when you do not follow them, <id>-unfollow when you do — both must match.',
+    'x.com follow/unfollow control. The testid carries the numeric user id: <id>-follow when you do not follow them, <id>-unfollow when you do — both must match. The rebuilt client has no id: the handle comes from aria-label "… @handle" and aria-haspopup="dialog" marks a followed user.',
   QUOTED_TWEET:
     'A quoted tweet/X Article embedded in a feed tweet. External-link preview cards share this role=link shape, so callers must filter by avatar presence.',
   PROFILE_USER_NAME:

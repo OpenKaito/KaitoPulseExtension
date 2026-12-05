@@ -39,7 +39,12 @@ export function classifyAddedNodes(
       if (!(node instanceof HTMLElement)) continue;
       if (!matches.feed && nodeMatches(node, selectors.feed)) matches.feed = true;
       if (!matches.userCell && nodeMatches(node, selectors.userCell)) matches.userCell = true;
-      if (!matches.hoverCard && nodeMatches(node, selectors.hoverCard)) matches.hoverCard = true;
+      if (
+        !matches.hoverCard &&
+        (nodeMatches(node, selectors.hoverCard) ||
+          (nodeMatches(node, '.x-avatar') && node.closest?.(selectors.hoverCard)))
+      )
+        matches.hoverCard = true;
       if (matches.feed && matches.userCell && matches.hoverCard) return matches;
     }
   }

@@ -15,7 +15,7 @@ type PreflightErrorCode = Extract<
 
 export type VerifierPreflightOptions = Pick<
   RunAttestationOptions,
-  'onTargetTab' | 'windowId' | 'forceCreateTab'
+  'onTargetTab' | 'windowId' | 'forceCreateTab' | 'isCanceled'
 > & {
   linkedAccountId?: string | null;
   onXCreatorRewardsPage?: (page: XCreatorRewardsPagePayload) => void;

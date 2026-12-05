@@ -8,6 +8,7 @@ import type {
 } from '@/shared/contracts';
 import { ENV } from '@/lib/env';
 import { meCacheItem, sessionItem, verifySnapshotItem } from '@/shared/storage';
+import { isPrimusConnectivityFailure } from '@/shared/primus-connectivity';
 import { buildTasks, statusFor, statusEquals } from './catalog';
 import type { ResultKind, VerifyTask } from './types';
 import { sendVerifyMessage } from './messaging';
@@ -105,6 +106,10 @@ export function errorDescription(
   switch (code) {
     case 'proof_initialization_failed':
       return 'Could not initialize the verification service. Please try again.';
+    case 'network_error':
+      return isPrimusConnectivityFailure(reason)
+        ? "Your browser can't reach Primus, the service that generates your proof. If you use a VPN, proxy, firewall or ad-blocking DNS, turn it off or switch networks, then try again."
+        : 'A network problem interrupted verification. Check your connection and try again.';
     case 'platform_account_already_claimed':
       return `This ${platformName} account is already linked to another Kaito account. Unlink it there first, or verify with a different ${platformName} account.`;
     case 'duplicate_proof':

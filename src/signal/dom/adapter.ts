@@ -252,8 +252,26 @@ export function getAvatarRootHandle(avatarRoot: HTMLElement): string | null {
     if (handle) return normalizeHandle(handle);
   }
 
-  const link = avatarRoot.querySelector('a[href^="/"]') as HTMLAnchorElement | null;
-  return normalizeHandleFromHref(link?.getAttribute('href'));
+  const link = (
+    avatarRoot.matches('a[href^="/"]') ? avatarRoot : avatarRoot.querySelector('a[href^="/"]')
+  ) as HTMLAnchorElement | null;
+  return (
+    normalizeHandleFromHref(link?.getAttribute('href')) ??
+    normalizeHandleFromText(avatarRoot.querySelector('img[alt^="@"]')?.getAttribute('alt'))
+  );
+}
+
+export const NAME_LINK_SELECTOR =
+  'a[href^="/"]:not([role]:not([role="link"])):not(:has(.x-avatar))';
+
+export const TIMESTAMP_LINK_SELECTOR = 'article a[href*="/status/"][data-base-ui-tooltip-trigger]';
+
+export function findTimestampAnchor(scope: Element): HTMLElement | null {
+  const time = scope.querySelector('time');
+  const timeAnchor = time?.closest('a');
+  if (timeAnchor && scope.contains(timeAnchor)) return timeAnchor;
+  if (time) return time;
+  return scope.querySelector(TIMESTAMP_LINK_SELECTOR) as HTMLElement | null;
 }
 
 export function buildAuthorAvatarIndex(doc: Document): Map<string, HTMLElement[]> {
@@ -281,7 +299,7 @@ export function collectAvatarRoots(
   index: Map<string, HTMLElement[]>,
 ): HTMLElement[] {
   const roots = new Set<HTMLElement>();
-  const avatarRoot = findPrimaryAvatarRoot(article);
+  const avatarRoot = findOwnAvatarRoot(article);
   if (avatarRoot) roots.add(avatarRoot);
 
   if (authorHandle) {
@@ -301,27 +319,57 @@ export function getContainerUserId(container: HTMLElement): string | null {
   return handle ? `user:${handle}` : null;
 }
 
+function findOwnAvatarRoot(article: HTMLElement): HTMLElement | null {
+  for (const selector of [SELECTORS.AVATAR_CONTAINER, SELECTORS.AVATAR]) {
+    for (const candidate of article.querySelectorAll(selector)) {
+      if (!isInsideNestedQuote(article, candidate)) return candidate as HTMLElement;
+    }
+  }
+  return null;
+}
+
+export function findArticleUserName(article: HTMLElement): HTMLElement | null {
+  for (const candidate of article.querySelectorAll(SELECTORS.USER_NAME)) {
+    if (!isInsideNestedQuote(article, candidate)) return candidate as HTMLElement;
+  }
+  return null;
+}
+
 export function getArticleAuthorHandle(article: HTMLElement): string | null {
-  const userNameLink = article.querySelector(
-    `:is(${SELECTORS.USER_NAME}) a[role="link"][href^="/"]`,
-  ) as HTMLAnchorElement | null;
-  const avatarRoot = findPrimaryAvatarRoot(article);
+  const userName = findArticleUserName(article);
+  const userNameLink = userName?.querySelector(NAME_LINK_SELECTOR) as HTMLAnchorElement | null;
+  const avatarRoot = findOwnAvatarRoot(article);
 
   return (
     normalizeHandleFromHref(userNameLink?.getAttribute('href')) ??
-    normalizeHandleFromText(article.querySelector(SELECTORS.USER_NAME)?.textContent) ??
+    normalizeHandleFromText(userName?.textContent) ??
     (avatarRoot ? getAvatarRootHandle(avatarRoot) : null)
   );
 }
 
+function isInsideNestedQuote(root: HTMLElement, el: Element): boolean {
+  const quoted = el.closest(SELECTORS.QUOTED_TWEET);
+  return quoted != null && quoted !== root && root.contains(quoted);
+}
+
+function statusIdFromHref(href: string | null | undefined): string | null {
+  return href?.match(/\/status\/(\d+)/)?.[1] ?? null;
+}
+
 export function getArticleTweetId(root: HTMLElement): string | null {
+  const wrapper = root.parentElement;
+  if (wrapper?.matches('[data-href]') && !wrapper.matches('[data-slot="embedded-tweet-frame"]')) {
+    const match = statusIdFromHref(wrapper.getAttribute('data-href'));
+    if (match) return match;
+  }
   for (const time of root.querySelectorAll('time')) {
-    const quoted = time.closest(SELECTORS.QUOTED_TWEET);
-    if (quoted && quoted !== root && root.contains(quoted)) continue;
-    const match = time
-      .closest('a')
-      ?.getAttribute('href')
-      ?.match(/\/status\/(\d+)/)?.[1];
+    if (isInsideNestedQuote(root, time) || time.closest(SELECTORS.TWEET_TEXT)) continue;
+    const match = statusIdFromHref(time.closest('a')?.getAttribute('href'));
+    if (match) return match;
+  }
+  for (const link of root.querySelectorAll(TIMESTAMP_LINK_SELECTOR)) {
+    if (isInsideNestedQuote(root, link) || link.closest(SELECTORS.TWEET_TEXT)) continue;
+    const match = statusIdFromHref(link.getAttribute('href'));
     if (match) return match;
   }
   return null;
@@ -351,12 +399,12 @@ export function getArticleAuthorProfile(article: HTMLElement): SignalProfileSnap
   const handle = getArticleAuthorHandle(article);
   if (!handle) return null;
 
-  const nameLink = article.querySelector(
-    `:is(${SELECTORS.USER_NAME}) a[role="link"][href^="/"]`,
+  const nameLink = findArticleUserName(article)?.querySelector(
+    NAME_LINK_SELECTOR,
   ) as HTMLAnchorElement | null;
   const displayName = (nameLink ? textWithEmojiAlt(nameLink).trim() : '') || `@${handle}`;
 
-  const avatarRoot = findPrimaryAvatarRoot(article);
+  const avatarRoot = findOwnAvatarRoot(article);
   const avatarUrl = avatarRoot?.querySelector('img')?.src || undefined;
 
   return { handle, displayName, avatarUrl };

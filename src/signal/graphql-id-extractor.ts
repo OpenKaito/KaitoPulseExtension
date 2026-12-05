@@ -1,4 +1,5 @@
 export const TID_MAP_MESSAGE = 'kaito-tid-map' as const;
+export const TID_MAP_REPLAY_REQUEST = 'kaito-tid-map-replay' as const;
 
 export interface TidPair {
   handle: string;
