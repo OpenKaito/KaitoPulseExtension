@@ -316,7 +316,7 @@ export function getContainerUserId(container: HTMLElement): string | null {
 
   const avatarRoot = container.querySelector(SELECTORS.AVATAR) as HTMLElement | null;
   const handle = avatarRoot ? getAvatarRootHandle(avatarRoot) : null;
-  return handle ? `user:${handle}` : null;
+  return handle ? `handle:${handle}` : null;
 }
 
 function findOwnAvatarRoot(article: HTMLElement): HTMLElement | null {

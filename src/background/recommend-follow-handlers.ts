@@ -49,7 +49,7 @@ async function performFollow(
 ): Promise<FollowFromRecommendationResponse> {
   try {
     const tabId = await findOrOpenXTab(handle);
-    return await sendFollowRequest(tabId, twitterId);
+    return await sendFollowRequest(tabId, twitterId, handle);
   } catch (error) {
     logger.error(`followFromRecommendation(${handle}) error`, error);
     return { ok: false, error: (error as Error)?.message || 'follow_relay_failed' };
@@ -141,12 +141,13 @@ function waitForTabComplete(
 async function sendFollowRequest(
   tabId: number,
   twitterId: string,
+  handle: string,
 ): Promise<FollowFromRecommendationResponse> {
   try {
     const response = await new Promise<unknown>((resolve, reject) => {
       chrome.tabs.sendMessage(
         tabId,
-        { type: 'kaito:followFromRecommendation', twitterId } satisfies TabMessage,
+        { type: 'kaito:followFromRecommendation', twitterId, handle } satisfies TabMessage,
         (reply) => {
           const lastError = chrome.runtime.lastError;
           if (lastError) {

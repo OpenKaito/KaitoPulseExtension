@@ -1,12 +1,17 @@
 import type { TabMessage } from '@/shared/tab-messages';
 import type { FollowFromRecommendationResponse } from '@/shared/messages';
 import { createLogger } from './logger';
+import { twitterIdMap } from './twitter-id-map';
+import { SIGNAL_DOM_SELECTORS as SELECTORS } from './dom/selectors';
+import { FOLLOW_STATE_ATTRIBUTES, isFollowControlFor, readFollowState } from './dom/follow-control';
 
 const logger = createLogger('follow-relay');
 
 const FIND_CONTROL_TIMEOUT_MS = 5_000;
 
 const CONFIRM_SETTLE_MS = 3_000;
+
+const WATCH_MAX_MS = 60_000;
 
 const TWITTER_ID_RE = /^\d+$/;
 
@@ -18,9 +23,10 @@ class FollowRelay {
     sendResponse: (response: FollowFromRecommendationResponse) => void,
   ): boolean => {
     if (!message || typeof message !== 'object') return false;
-    const { type, twitterId } = message as {
+    const { type, twitterId, handle } = message as {
       type?: string;
       twitterId?: string;
+      handle?: string;
     };
     if (type !== 'kaito:followFromRecommendation' || typeof twitterId !== 'string') return false;
     if (!TWITTER_ID_RE.test(twitterId)) {
@@ -28,7 +34,7 @@ class FollowRelay {
       return true;
     }
 
-    watchFollowConfirmation(twitterId).then(
+    watchFollowConfirmation(twitterId, typeof handle === 'string' ? handle : null).then(
       (result) => {
         const errorSuffix = result.error ? ` error=${result.error}` : '';
         logger.log(`follow click for ${twitterId} resolved: ok=${result.ok}${errorSuffix}`);
@@ -57,10 +63,25 @@ class FollowRelay {
   }
 }
 
-function queryFollowControl(twitterId: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    `[data-testid="${twitterId}-follow"], [data-testid="${twitterId}-unfollow"]`,
-  );
+function isTarget(control: HTMLElement, twitterId: string, handle: string | null) {
+  const state = readFollowState(control);
+  if (!state || !isFollowControlFor(state, twitterId, handle)) return null;
+  if (!state.targetTwitterId && state.targetHandle) {
+    const known = twitterIdMap.resolve(state.targetHandle);
+    if (known && known !== twitterId) return null;
+  }
+  return state;
+}
+
+function queryFollowControl(twitterId: string, handle: string | null): HTMLElement | null {
+  for (const control of document.querySelectorAll<HTMLElement>(SELECTORS.FOLLOW_CONTROL)) {
+    if (isTarget(control, twitterId, handle)) return control;
+  }
+  return null;
+}
+
+function isFollowing(control: HTMLElement, twitterId: string, handle: string | null): boolean {
+  return isTarget(control, twitterId, handle)?.state === 'unfollow';
 }
 
 const POLL_INTERVAL_MS = 100;
@@ -89,7 +110,11 @@ function waitFor(
 
 const pendingWatchers = new Map<string, { control: HTMLElement; cleanup: () => void }>();
 
-function watchForFollowConfirmation(twitterId: string, control: HTMLElement): void {
+function watchForFollowConfirmation(
+  twitterId: string,
+  handle: string | null,
+  control: HTMLElement,
+): void {
   const existing = pendingWatchers.get(twitterId);
   if (existing) {
     if (existing.control === control) return;
@@ -104,21 +129,36 @@ function watchForFollowConfirmation(twitterId: string, control: HTMLElement): vo
   };
 
   const observer = new MutationObserver(() => {
-    clearSettleTimer();
-    if (control.getAttribute('data-testid') !== `${twitterId}-unfollow`) return;
+    if (!isFollowing(control, twitterId, handle)) {
+      clearSettleTimer();
+      return;
+    }
+    if (settleTimer !== undefined) return;
     settleTimer = setTimeout(() => {
+      settleTimer = undefined;
+      const current = control.isConnected ? control : queryFollowControl(twitterId, handle);
+      if (!current || !isFollowing(current, twitterId, handle)) return;
       cleanup();
       notifyFollowConfirmed(twitterId);
     }, CONFIRM_SETTLE_MS);
   });
 
+  let expiry: ReturnType<typeof setTimeout>;
+  const armExpiry = (ms: number): void => {
+    expiry = setTimeout(() => {
+      if (settleTimer !== undefined) armExpiry(CONFIRM_SETTLE_MS);
+      else cleanup();
+    }, ms);
+  };
+  armExpiry(WATCH_MAX_MS);
   const cleanup = (): void => {
     clearSettleTimer();
+    clearTimeout(expiry);
     observer.disconnect();
-    pendingWatchers.delete(twitterId);
+    if (pendingWatchers.get(twitterId)?.control === control) pendingWatchers.delete(twitterId);
   };
 
-  observer.observe(control, { attributes: true, attributeFilter: ['data-testid'] });
+  observer.observe(control, { attributes: true, attributeFilter: FOLLOW_STATE_ATTRIBUTES });
   pendingWatchers.set(twitterId, { control, cleanup });
 }
 
@@ -135,18 +175,22 @@ function notifyFollowConfirmed(twitterId: string): void {
 
 async function watchFollowConfirmation(
   twitterId: string,
+  handle: string | null,
 ): Promise<FollowFromRecommendationResponse> {
-  const control = await waitFor(() => queryFollowControl(twitterId), FIND_CONTROL_TIMEOUT_MS);
+  const control = await waitFor(
+    () => queryFollowControl(twitterId, handle),
+    FIND_CONTROL_TIMEOUT_MS,
+  );
   if (!control) {
     return { ok: true };
   }
 
-  if (control.getAttribute('data-testid') === `${twitterId}-unfollow`) {
+  if (isFollowing(control, twitterId, handle)) {
     notifyFollowConfirmed(twitterId);
     return { ok: true };
   }
 
-  watchForFollowConfirmation(twitterId, control);
+  watchForFollowConfirmation(twitterId, handle, control);
   return { ok: true };
 }
 

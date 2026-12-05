@@ -2,6 +2,7 @@ import { SIGNAL_DOM_SELECTORS as SELECTORS } from '@/signal/dom/selectors';
 import { ARTICLE_SELECTOR, isPromotedArticle } from './dom-helpers';
 import { getArticleTweetId } from '@/signal/dom/adapter';
 import { twitterIdMap } from '@/signal/twitter-id-map';
+import { type FollowState, readFollowState } from '@/signal/dom/follow-control';
 import type { BehaviorActor, BehaviorEvent } from '@/shared/behavior';
 import { createBehaviorEventId } from '@/shared/behavior';
 import type { AttentionBehaviorEvent } from '@/shared/attention';
@@ -9,26 +10,7 @@ import { createAttentionEventId, sanitizePageUrl } from '@/shared/attention';
 
 const CONFIRM_WATCH_MS = 1500;
 const DIALOG_WATCH_MS = 30_000;
-const FOLLOW_TESTID_RE = /^(\d+)-(follow|unfollow)$/;
-const HANDLE_RE = /@(\w{1,15})\b/;
 const OPEN_DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
-
-type FollowState = {
-  targetTwitterId: string | null;
-  targetHandle: string | null;
-  state: 'follow' | 'unfollow';
-};
-
-function readFollowState(control: HTMLElement): FollowState | null {
-  const targetHandle = control.getAttribute('aria-label')?.match(HANDLE_RE)?.[1] ?? null;
-  const legacy = (control.getAttribute('data-testid') ?? '').match(FOLLOW_TESTID_RE);
-  if (legacy) {
-    return { targetTwitterId: legacy[1], targetHandle, state: legacy[2] as FollowState['state'] };
-  }
-  if (!targetHandle) return null;
-  const state = control.getAttribute('aria-haspopup') === 'dialog' ? 'unfollow' : 'follow';
-  return { targetTwitterId: null, targetHandle, state };
-}
 
 function sameTarget(a: FollowState, b: FollowState): boolean {
   if (a.targetTwitterId || b.targetTwitterId) return a.targetTwitterId === b.targetTwitterId;
@@ -54,12 +36,21 @@ export class FollowTracker {
   private started = false;
   private generation = 0;
 
+  private readonly doc: Document;
+  private readonly getActor: () => BehaviorActor;
+  private readonly emit: (event: BehaviorEvent) => void;
+  private readonly emitAttention: (event: AttentionBehaviorEvent) => void;
+
   constructor(
-    private readonly doc: Document,
-    private readonly getActor: () => BehaviorActor,
-    private readonly emit: (event: BehaviorEvent) => void,
-    private readonly emitAttention: (event: AttentionBehaviorEvent) => void = () => {},
+    doc: Document,
+    getActor: () => BehaviorActor,
+    emit: (event: BehaviorEvent) => void,
+    emitAttention: (event: AttentionBehaviorEvent) => void = () => {},
   ) {
+    this.doc = doc;
+    this.getActor = getActor;
+    this.emit = emit;
+    this.emitAttention = emitAttention;
     this.listener = (event) => this.onClick(event);
   }
 
@@ -117,13 +108,7 @@ export class FollowTracker {
       if (this.watches.get(key) === watch) this.watches.delete(key);
       return true;
     };
-    if (now > watch.deadline) return end();
-    if (this.doc.querySelector(OPEN_DIALOG_SELECTOR)) {
-      watch.deadline = Math.min(
-        Math.max(watch.deadline, now + CONFIRM_WATCH_MS),
-        watch.startedAt + DIALOG_WATCH_MS,
-      );
-    }
+    if (now > watch.startedAt + DIALOG_WATCH_MS) return end();
     for (const control of controls) {
       const after =
         control.isConnected && control.matches(SELECTORS.FOLLOW_CONTROL)
@@ -139,7 +124,14 @@ export class FollowTracker {
       void this.emitFollow(kind, control, before, this.generation);
       return true;
     }
-    return controls.size === 0 ? end() : false;
+    if (controls.size === 0) return end();
+    if (this.doc.querySelector(OPEN_DIALOG_SELECTOR)) {
+      watch.deadline = Math.min(
+        Math.max(watch.deadline, now + CONFIRM_WATCH_MS),
+        watch.startedAt + DIALOG_WATCH_MS,
+      );
+    }
+    return now > watch.deadline ? end() : false;
   }
 
   private async emitFollow(
