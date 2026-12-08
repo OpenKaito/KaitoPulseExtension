@@ -12,14 +12,14 @@
 # Shared by scripts/release.sh and .github/workflows/release.yml so the local
 # pre-flight and the released artifact are held to the same bar.
 #
-# Usage: VERSION=1.0.2 DIST=dist/chrome-mv3 IDENTITY=pinned bash scripts/verify-release-build.sh
+# Usage: VERSION=1.0.2 DIST=dist/zip/pinned/chrome-mv3 IDENTITY=pinned bash scripts/verify-release-build.sh
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 VERSION="${VERSION:?VERSION is required}"
-DIST="${DIST:-dist/chrome-mv3}"
+DIST="${DIST:?DIST is required: dist/zip/pinned/chrome-mv3 (pinned) or dist/zip/nokey/chrome-mv3 (unpinned)}"
 IDENTITY="${IDENTITY:?IDENTITY must be 'pinned' or 'unpinned'}"
 
 # 1. Identity and permission surface. See scripts/verify-release-manifest.mjs.

@@ -140,16 +140,15 @@ jobs:
       #                              so a person who unzips it and loads it
       #                              unpacked can actually sign in.
       #
-      # Both write to dist/chrome-mv3, so each is verified immediately after it is
-      # built, before the next overwrites it. The store artifact goes first so the
-      # tree is left holding the pinned build.
+      # Each zip builds into its own directory (scripts/zip.mjs): the store
+      # artifact into dist/zip/nokey/chrome-mv3, the download into dist/zip/pinned/chrome-mv3.
       - name: Build the Web Store upload artifact
         run: pnpm zip:upload
 
       - name: Verify the Web Store artifact
         run: |
           VERSION="$(node -p "require('./package.json').version")" \
-          DIST=dist/chrome-mv3 IDENTITY=unpinned \
+          DIST=dist/zip/nokey/chrome-mv3 IDENTITY=unpinned \
             bash scripts/verify-release-build.sh
 
       - name: Build the download artifact
@@ -158,7 +157,7 @@ jobs:
       - name: Verify the download artifact
         run: |
           VERSION="$(node -p "require('./package.json').version")" \
-          DIST=dist/chrome-mv3 IDENTITY=pinned \
+          DIST=dist/zip/pinned/chrome-mv3 IDENTITY=pinned \
             bash scripts/verify-release-build.sh
 
       # Every axis that changes what is inside a zip is in its filename — backend,

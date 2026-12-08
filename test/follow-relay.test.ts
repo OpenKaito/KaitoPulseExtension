@@ -47,7 +47,17 @@ const confirmed: string[] = [];
 
 Object.assign(globalThis, {
   document: {
-    querySelectorAll: (sel: string) => (sel === FOLLOW_CONTROL ? controls.filter((c) => c.isConnected) : []),
+    querySelector(sel: string) {
+      return this.querySelectorAll(sel)[0] ?? null;
+    },
+    querySelectorAll: (sel: string) => {
+      const parts = sel.split(',').map((p) => p.trim());
+      const ids = parts.map((p) => p.match(/^\[data-testid="([^"]+)"\]$/)?.[1]).filter(Boolean);
+      const shared = parts.includes(FOLLOW_CONTROL) && !globalThis.__legacyOverrideHidden;
+      return controls.filter(
+        (c) => c.isConnected && (shared || ids.includes(c.getAttribute('data-testid') ?? '')),
+      );
+    },
   },
   MutationObserver: class {
     private readonly cb: () => void;
@@ -87,23 +97,6 @@ function request(twitterId: string, handle?: string): Promise<unknown> {
     runtimeListener!({ type: 'kaito:followFromRecommendation', twitterId, handle }, {}, resolve);
   });
 }
-
-test('a follow seen just before the watch limit is still confirmed', async () => {
-  confirmed.length = 0;
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    const control = new FakeControl({ 'data-testid': '55-follow' });
-    controls = [control];
-    await request('55');
-    for (let t = 0; t < 58; t++) mock.timers.tick(1_000);
-    control.setAttribute('data-testid', '55-unfollow');
-    for (let t = 0; t < 3; t++) mock.timers.tick(1_000);
-    await Promise.resolve();
-    assert.deepEqual(confirmed, ['55']);
-  } finally {
-    mock.timers.reset();
-  }
-});
 
 test('xweb: an already-followed account is confirmed by its handle', async () => {
   confirmed.length = 0;
@@ -199,21 +192,6 @@ test('xweb: a handle the page already maps to another id is not taken for the ta
   }
 });
 
-test('a watch nobody acts on is released', async () => {
-  confirmed.length = 0;
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    const control = new FakeControl({ 'aria-label': 'Follow @carol' });
-    controls = [control];
-    await request('77', 'carol');
-    assert.equal(observers.some((o) => o.target === control), true);
-    mock.timers.tick(60_000);
-    assert.equal(observers.some((o) => o.target === control), false);
-  } finally {
-    mock.timers.reset();
-  }
-});
-
 test('xweb: a mapping learned during the settle wait is checked before confirming', async () => {
   confirmed.length = 0;
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -233,39 +211,20 @@ test('xweb: a mapping learned during the settle wait is checked before confirmin
   }
 });
 
-test('a button removed from the page before the settle wait ends is not confirmed', async () => {
+test('legacy: a follow followed by navigating away within the settle wait is confirmed', async () => {
   confirmed.length = 0;
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const control = new FakeControl({ 'aria-label': 'Follow @erin' });
+    const control = new FakeControl({ 'data-testid': '64-follow' });
     controls = [control];
-    await request('61', 'erin');
-    control.setAttribute('aria-label', 'Following @erin');
-    control.setAttribute('aria-haspopup', 'dialog');
+    await request('64');
+    control.setAttribute('data-testid', '64-unfollow');
+    mock.timers.tick(1_000);
     control.isConnected = false;
-    mock.timers.tick(3_000);
+    controls = [];
+    mock.timers.tick(2_000);
     await Promise.resolve();
-    assert.deepEqual(confirmed, []);
-  } finally {
-    mock.timers.reset();
-  }
-});
-
-test('re-applying the same following state does not postpone the confirmation', async () => {
-  confirmed.length = 0;
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    const control = new FakeControl({ 'aria-label': 'Follow @frank' });
-    controls = [control];
-    await request('62', 'frank');
-    control.setAttribute('aria-haspopup', 'dialog');
-    control.setAttribute('aria-label', 'Following @frank');
-    for (let t = 0; t < 4; t++) {
-      mock.timers.tick(1_000);
-      control.setAttribute('aria-label', 'Following @frank');
-    }
-    await Promise.resolve();
-    assert.deepEqual(confirmed, ['62']);
+    assert.deepEqual(confirmed, ['64']);
   } finally {
     mock.timers.reset();
   }
@@ -285,6 +244,135 @@ test('legacy: a follow whose button is replaced by a new one for the same accoun
     mock.timers.tick(2_000);
     await Promise.resolve();
     assert.deepEqual(confirmed, ['63']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a follow made after several minutes on the page is still confirmed', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '65-follow' });
+    controls = [control];
+    await request('65');
+    for (let t = 0; t < 5 * 60; t++) mock.timers.tick(1_000);
+    control.setAttribute('data-testid', '65-unfollow');
+    for (let t = 0; t < 3; t++) mock.timers.tick(1_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, ['65']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: the id button is found even when the shared selector misses it', async () => {
+  confirmed.length = 0;
+  (globalThis as { __legacyOverrideHidden?: boolean }).__legacyOverrideHidden = true;
+  try {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    controls = [new FakeControl({ 'data-testid': '66-unfollow' })];
+    const done = request('66');
+    for (let i = 0; i < 60; i++) {
+      clock += 100;
+      mock.timers.tick(100);
+      await Promise.resolve();
+    }
+    assert.deepEqual(await done, { ok: true });
+    assert.deepEqual(confirmed, ['66']);
+  } finally {
+    (globalThis as { __legacyOverrideHidden?: boolean }).__legacyOverrideHidden = undefined;
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a follow made long after the page opened is still confirmed', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '67-follow' });
+    controls = [control];
+    await request('67');
+    for (let t = 0; t < 20 * 60; t++) mock.timers.tick(1_000);
+    control.setAttribute('data-testid', '67-unfollow');
+    for (let t = 0; t < 3; t++) mock.timers.tick(1_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, ['67']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a follow undone during the settle wait is not confirmed', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '68-follow' });
+    controls = [control];
+    await request('68');
+    control.setAttribute('data-testid', '68-unfollow');
+    mock.timers.tick(2_000);
+    control.setAttribute('data-testid', '68-unfollow');
+    mock.timers.tick(2_000);
+    control.setAttribute('data-testid', '68-follow');
+    mock.timers.tick(5_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, []);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a label-only change after the flip does not postpone the confirmation', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '69-follow', 'aria-label': 'Follow @gina' });
+    controls = [control];
+    await request('69', 'gina');
+    control.setAttribute('data-testid', '69-unfollow');
+    mock.timers.tick(2_000);
+    control.setAttribute('aria-label', 'Following @gina');
+    mock.timers.tick(1_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, ['69']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a watched button that loses its id is never judged by its label', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '70-follow', 'aria-label': 'Follow @hank' });
+    controls = [control];
+    await request('70', 'hank');
+    control.attrs.delete('data-testid');
+    control.setAttribute('aria-haspopup', 'dialog');
+    control.setAttribute('aria-label', 'Following @hank');
+    mock.timers.tick(5_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, []);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('legacy: a button found by its id stays judged by its id even if it changes before the watch starts', async () => {
+  confirmed.length = 0;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const control = new FakeControl({ 'data-testid': '71-follow', 'aria-label': 'Follow @ivy' });
+    controls = [control];
+    const done = request('71', 'ivy');
+    control.attrs.delete('data-testid');
+    control.attrs.set('aria-label', 'Following @ivy');
+    control.attrs.set('aria-haspopup', 'dialog');
+    await done;
+    mock.timers.tick(5_000);
+    await Promise.resolve();
+    assert.deepEqual(confirmed, []);
   } finally {
     mock.timers.reset();
   }

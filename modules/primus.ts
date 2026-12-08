@@ -1,15 +1,23 @@
 import { defineWxtModule } from 'wxt/modules';
-import { readdirSync, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, statSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolve, relative, join } from 'node:path';
 import { optionalProofTargetPatterns } from '../src/shared/proof-targets';
 import { removePrimusInstallSideEffects } from '../scripts/primus-privacy';
+import {
+  ENGINE_MEMORY_SCRIPT,
+  engineMemoryPages,
+  engineMemoryScript,
+  injectOffscreenScripts,
+  lowerEngineMemoryMinimum,
+} from '../scripts/primus-engine-memory';
 
 const VENDOR_BUILD_DIR = resolve('vendor/primus-core/build');
 const VENDOR_SRC_DIR = resolve('vendor/primus-core');
 const GPL3_TEXT_PATH = resolve('licenses/GPL-3.0.txt');
 const VENDOR_VERSION_PATH = resolve('licenses/PRIMUS_VERSION');
+const PATCHED_WASM_DIR = resolve('.wxt/primus');
 
 const GPL3_ACCEPTED_SHA256 = new Set([
   '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903',
@@ -110,14 +118,19 @@ function patchPrimusRuntimeEntrypoints(text: string): string {
   return patched;
 }
 
-function injectGuardIntoOffscreen(text: string): string {
-  if (text.includes(`src="${RUNTIME_GUARD_SCRIPT}"`)) {
-    return text;
-  }
-  return text.replace(
-    '<script src="offscreen.js"></script>',
-    `<script src="${RUNTIME_GUARD_SCRIPT}"></script>\n  <script src="offscreen.js"></script>`,
-  );
+function patchEngineMemory(
+  wasmPath: string,
+  outBaseDir: string,
+  outDir: string,
+): { wasmPath: string; script: string } {
+  const wasm = readFileSync(wasmPath);
+  const pages = engineMemoryPages(wasm);
+  const patched = lowerEngineMemoryMinimum(wasm, Math.min(...pages));
+  const dir = join(PATCHED_WASM_DIR, relative(outBaseDir, outDir));
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, 'client_plugin.wasm');
+  writeFileSync(out, patched);
+  return { wasmPath: out, script: engineMemoryScript(pages) };
 }
 
 function patchPrimusFloatingStatusUiJs(text: string): string {
@@ -413,6 +426,11 @@ export default defineWxtModule({
       }
       const shipped = vendorRuntimeFiles();
       const overrides = vendorOverrides(shipped);
+      const engineMemory = patchEngineMemory(
+        overrides.get('client_plugin.wasm') ?? join(VENDOR_BUILD_DIR, 'client_plugin.wasm'),
+        wxt.config.outBaseDir,
+        wxt.config.outDir,
+      );
       let skipped = 0;
       for (const vendorPath of listFiles(VENDOR_BUILD_DIR)) {
         const relativeDest = relative(VENDOR_BUILD_DIR, vendorPath);
@@ -425,7 +443,10 @@ export default defineWxtModule({
 
         const isText = /\.(js|html|css)$/.test(relativeDest);
         if (!isText) {
-          assets.push({ absoluteSrc: filePath, relativeDest });
+          assets.push({
+            absoluteSrc: relativeDest === 'client_plugin.wasm' ? engineMemory.wasmPath : filePath,
+            relativeDest,
+          });
           continue;
         }
 
@@ -440,7 +461,7 @@ export default defineWxtModule({
           text = appendPageDecodeHideRule(text);
         }
         if (relativeDest === 'offscreen.html') {
-          text = injectGuardIntoOffscreen(text);
+          text = injectOffscreenScripts(text, [RUNTIME_GUARD_SCRIPT, ENGINE_MEMORY_SCRIPT]);
         }
         if (relativeDest.endsWith('.js') && !EXCLUDE_SENDER_PATCH(relativeDest)) {
           text = installSafeSendMessageHelpers(text);
@@ -449,6 +470,7 @@ export default defineWxtModule({
       }
 
       assets.push({ relativeDest: RUNTIME_GUARD_SCRIPT, contents: RUNTIME_GUARD_SOURCE });
+      assets.push({ relativeDest: ENGINE_MEMORY_SCRIPT, contents: engineMemory.script });
       wxt.logger.info(
         `[primus] shipping ${shipped.size} vendor files (${overrides.size} overridden), skipped ${skipped} unreachable Home/website files`,
       );

@@ -131,14 +131,14 @@ if compgen -G "dist/*.zip" >/dev/null; then
   rm -f dist/*.zip
 fi
 
-# Both builds write to dist/chrome-mv3, so each is verified immediately after it
-# is built, before the next overwrites it. Store artifact first, so the tree is
-# left holding the pinned build — that is the one to smoke-test, and from
-# dist/chrome-mv3 it can be loaded unpacked without unzipping anything.
+# Each zip builds into its own directory (dist/zip/nokey/chrome-mv3 and
+# dist/zip/pinned/chrome-mv3, see scripts/zip.mjs), so neither can overwrite the
+# other or a concurrent `pnpm build`. The pinned one is the build to smoke-test,
+# and dist/zip/pinned/chrome-mv3 can be loaded unpacked without unzipping anything.
 echo "▸ wxt zip (production, no manifest key — Web Store upload artifact)…"
 pnpm zip:upload
 echo "▸ pre-release self-check (unpinned)…"
-if ! VERSION="${VERSION}" DIST="dist/chrome-mv3" IDENTITY=unpinned \
+if ! VERSION="${VERSION}" DIST="dist/zip/nokey/chrome-mv3" IDENTITY=unpinned \
      bash scripts/verify-release-build.sh; then
   blocked "self-check failed — do not upload the zip that was produced (most likely this was not a production build)."
 fi
@@ -146,7 +146,7 @@ fi
 echo "▸ wxt zip (production, pinned extension id — smoke-test artifact)…"
 pnpm zip
 echo "▸ pre-release self-check (pinned)…"
-if ! VERSION="${VERSION}" DIST="dist/chrome-mv3" IDENTITY=pinned \
+if ! VERSION="${VERSION}" DIST="dist/zip/pinned/chrome-mv3" IDENTITY=pinned \
      bash scripts/verify-release-build.sh; then
   blocked "self-check failed — the pinned build is not releasable, so there is nothing to smoke-test."
 fi
@@ -197,7 +197,7 @@ cat <<DONE
 
    smoke-test THIS build — the pinned one, the only one that can sign in:
      ${PINNED[0]}
-     (or load dist/chrome-mv3 unpacked; it holds the same build)
+     (or load dist/zip/pinned/chrome-mv3 unpacked; it holds the same build)
 
    Web Store upload artifact, built and verified but NOT for smoke-testing
    (no manifest key, so sign-in will not work loaded unpacked):

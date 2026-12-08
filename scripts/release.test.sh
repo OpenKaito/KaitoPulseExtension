@@ -71,8 +71,9 @@ EOF
   # pnpm shim: emits the zip whose identity the invoked script asks for.
   cat >"$T/bin/pnpm" <<EOF
 #!/usr/bin/env bash
-mkdir -p dist/chrome-mv3
-echo '{}' > dist/chrome-mv3/manifest.json
+out=dist/zip/pinned/chrome-mv3; [ "\$1" = zip:upload ] && out=dist/zip/nokey/chrome-mv3
+mkdir -p "\$out"
+echo '{}' > "\$out/manifest.json"
 case "\$1:${mode}" in
   zip:upload:both|zip:upload:nokey-only) touch "dist/t-9.9.9-chrome-prod-nokey-\$RANDOM.zip" ;;
   zip:both)                              touch "dist/t-9.9.9-chrome-prod-storeid-\$RANDOM.zip" ;;
@@ -107,6 +108,8 @@ grep -q 'prod-nokey' <<<"$OUT" && check ok "also names the webstore zip" || chec
 git -C "$T" rev-parse -q --verify refs/tags/v9.9.9 >/dev/null && check ok "tag created" || check no "tag created"
 grep -c 'stub) verified' <<<"$OUT" | grep -qx 2 && check ok "verified both identities" || check no "verified both identities"
 grep -q 'unpinned' <<<"$OUT" && grep -q 'pinned at' <<<"$OUT" && check ok "one unpinned + one pinned check" || check no "one unpinned + one pinned check"
+grep -q 'verified unpinned at dist/zip/nokey/chrome-mv3$' <<<"$OUT" && check ok "store build verified in its own directory" || check no "store build verified in its own directory"
+grep -q 'verified pinned at dist/zip/pinned/chrome-mv3$' <<<"$OUT" && check ok "pinned build verified in its own directory" || check no "pinned build verified in its own directory"
 
 # ── 2. Dirty tree must hard-fail, before any build ──────────────────────────
 say "uncommitted version bump"

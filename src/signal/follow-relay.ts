@@ -11,8 +11,6 @@ const FIND_CONTROL_TIMEOUT_MS = 5_000;
 
 const CONFIRM_SETTLE_MS = 3_000;
 
-const WATCH_MAX_MS = 60_000;
-
 const TWITTER_ID_RE = /^\d+$/;
 
 class FollowRelay {
@@ -74,14 +72,31 @@ function isTarget(control: HTMLElement, twitterId: string, handle: string | null
 }
 
 function queryFollowControl(twitterId: string, handle: string | null): HTMLElement | null {
+  const legacy = document.querySelector<HTMLElement>(
+    `[data-testid="${twitterId}-follow"], [data-testid="${twitterId}-unfollow"]`,
+  );
+  if (legacy) return legacy;
+  if (!handle) return null;
   for (const control of document.querySelectorAll<HTMLElement>(SELECTORS.FOLLOW_CONTROL)) {
     if (isTarget(control, twitterId, handle)) return control;
   }
   return null;
 }
 
-function isFollowing(control: HTMLElement, twitterId: string, handle: string | null): boolean {
-  return isTarget(control, twitterId, handle)?.state === 'unfollow';
+function isLegacyControl(control: HTMLElement): boolean {
+  return /^\d+-(?:un)?follow$/.test(control.getAttribute('data-testid') ?? '');
+}
+
+function followingCheck(
+  control: HTMLElement,
+  legacy: boolean,
+  twitterId: string,
+  handle: string | null,
+) {
+  if (legacy) {
+    return () => control.getAttribute('data-testid') === `${twitterId}-unfollow`;
+  }
+  return () => isTarget(control, twitterId, handle)?.state === 'unfollow';
 }
 
 const POLL_INTERVAL_MS = 100;
@@ -114,6 +129,7 @@ function watchForFollowConfirmation(
   twitterId: string,
   handle: string | null,
   control: HTMLElement,
+  legacy: boolean,
 ): void {
   const existing = pendingWatchers.get(twitterId);
   if (existing) {
@@ -128,37 +144,27 @@ function watchForFollowConfirmation(
     settleTimer = undefined;
   };
 
+  const isFollowing = followingCheck(control, legacy, twitterId, handle);
   const observer = new MutationObserver(() => {
-    if (!isFollowing(control, twitterId, handle)) {
-      clearSettleTimer();
-      return;
-    }
-    if (settleTimer !== undefined) return;
+    clearSettleTimer();
+    if (!isFollowing()) return;
     settleTimer = setTimeout(() => {
-      settleTimer = undefined;
-      const current = control.isConnected ? control : queryFollowControl(twitterId, handle);
-      if (!current || !isFollowing(current, twitterId, handle)) return;
+      if (!isFollowing()) return;
       cleanup();
       notifyFollowConfirmed(twitterId);
     }, CONFIRM_SETTLE_MS);
   });
 
-  let expiry: ReturnType<typeof setTimeout>;
-  const armExpiry = (ms: number): void => {
-    expiry = setTimeout(() => {
-      if (settleTimer !== undefined) armExpiry(CONFIRM_SETTLE_MS);
-      else cleanup();
-    }, ms);
-  };
-  armExpiry(WATCH_MAX_MS);
   const cleanup = (): void => {
     clearSettleTimer();
-    clearTimeout(expiry);
     observer.disconnect();
-    if (pendingWatchers.get(twitterId)?.control === control) pendingWatchers.delete(twitterId);
+    pendingWatchers.delete(twitterId);
   };
 
-  observer.observe(control, { attributes: true, attributeFilter: FOLLOW_STATE_ATTRIBUTES });
+  observer.observe(control, {
+    attributes: true,
+    attributeFilter: legacy ? ['data-testid'] : FOLLOW_STATE_ATTRIBUTES,
+  });
   pendingWatchers.set(twitterId, { control, cleanup });
 }
 
@@ -177,20 +183,22 @@ async function watchFollowConfirmation(
   twitterId: string,
   handle: string | null,
 ): Promise<FollowFromRecommendationResponse> {
-  const control = await waitFor(
-    () => queryFollowControl(twitterId, handle),
-    FIND_CONTROL_TIMEOUT_MS,
-  );
+  let legacy = false;
+  const control = await waitFor(() => {
+    const found = queryFollowControl(twitterId, handle);
+    legacy = found != null && isLegacyControl(found);
+    return found;
+  }, FIND_CONTROL_TIMEOUT_MS);
   if (!control) {
     return { ok: true };
   }
 
-  if (isFollowing(control, twitterId, handle)) {
+  if (followingCheck(control, legacy, twitterId, handle)()) {
     notifyFollowConfirmed(twitterId);
     return { ok: true };
   }
 
-  watchForFollowConfirmation(twitterId, handle, control);
+  watchForFollowConfirmation(twitterId, handle, control, legacy);
   return { ok: true };
 }
 
