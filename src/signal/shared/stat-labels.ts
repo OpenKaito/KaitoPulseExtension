@@ -3,7 +3,7 @@ export const ACCOUNT_VALUE_LABEL = 'Account Value';
 export const UPNL_LABEL = 'UPnL';
 
 export const POSITIONS_VALUE_LABEL = 'Positions Value';
-export const PREDICTIONS_LABEL = 'Predictions';
+export const PREDICTIONS_LABEL = 'Markets';
 export const TRADES_LABEL = 'Trades';
 export const POINTS_LABEL = 'Points';
 export const BUY_VOLUME_LABEL = 'Buy Volume';

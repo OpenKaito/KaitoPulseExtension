@@ -336,14 +336,6 @@ type VerifierMetaOverride = Partial<Omit<PlatformMeta, 'tile' | 'detail'>> & {
 };
 
 const VERIFIER_META_OVERRIDES: Record<string, VerifierMetaOverride> = {
-  polymarket_referral: {
-    cardTitle: 'Verify your Polymarket referrals',
-    cardSubtitle: 'Prove your referral signups and earnings',
-    detail: {
-      requirement: 'A signed-in Polymarket account with a referral link',
-      verifies: 'Referral signups · referral earnings · active traders · referral code and link',
-    },
-  },
   fomo_referral: {
     cardTitle: 'Verify your fomo referrals',
     cardSubtitle: 'Prove how many friends you referred and what they earned you',

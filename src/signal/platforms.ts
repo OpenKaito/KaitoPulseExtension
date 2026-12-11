@@ -27,7 +27,7 @@ export const SIGNAL_PROTOCOLS = Object.keys(SIGNAL_PLATFORMS) as SignalProtocol[
 export const PLATFORM_CATEGORIES: ReadonlyArray<{ key: PlatformCategory; label: string }> = [
   { key: 'perps', label: 'Perps' },
   { key: 'cex', label: 'CEX' },
-  { key: 'prediction', label: 'Prediction' },
+  { key: 'prediction', label: 'DEX' },
   { key: 'memecoin', label: 'Memecoin' },
 ];
 

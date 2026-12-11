@@ -109,7 +109,7 @@ export const SIGNAL_SURFACE_GROUPS: SignalCategoryMeta[] = [
       {
         key: 'profile.userInfo',
         label: 'User info module',
-        description: 'X / Hyperliquid / Polymarket card above the tab bar',
+        description: 'X and verified account card above the tab bar',
       },
     ],
   },
@@ -125,7 +125,7 @@ export const SIGNAL_SURFACE_GROUPS: SignalCategoryMeta[] = [
       {
         key: 'protocol.polymarket',
         label: 'Show Polymarket data',
-        description: 'Polymarket blocks in name tags / profile modules',
+        description: 'Polymarket wallet info in name tags / profile modules',
       },
     ],
   },
