@@ -1,7 +1,6 @@
 import type { SignalProtocol } from './types';
 import type { IconRegistry } from '@/shared/icon-registry';
 import hyperliquidIcon from './assets/hyperliquid.png?inline';
-import polymarketIcon from './assets/polymarket.png?inline';
 import fomoIcon from './assets/fomo.png?inline';
 import pumpfunIcon from './assets/pumpfun.png?inline';
 import binanceIcon from './assets/binance.png?inline';
@@ -18,7 +17,6 @@ type ChipOnlyPlatform = 'kraken' | 'mexc' | 'gate' | 'bitget';
 
 export const PROTOCOL_ICON_DATA_URI: Partial<IconRegistry<SignalProtocol | ChipOnlyPlatform>> = {
   hyperliquid: hyperliquidIcon,
-  polymarket: polymarketIcon,
   fomo: fomoIcon,
   pumpfun: pumpfunIcon,
   binance: binanceIcon,

@@ -122,6 +122,8 @@ export type TradingPlatformSubtotal = {
   currency: string;
 
   dataAsOf: string | null;
+
+  category?: string;
 };
 
 export type TradingPublicTotals = {

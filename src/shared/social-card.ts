@@ -8,10 +8,8 @@ export interface BadgeItem {
   smartFollowers: number | null;
   platforms: {
     hl: boolean;
-    pm: boolean;
 
     hlPositions?: number | null;
-    pmPositions?: number | null;
 
     fomo?: boolean;
     fomoPositions?: number | null;
@@ -34,8 +32,6 @@ export interface BadgesResponse {
 }
 
 export type HyperliquidPnlPeriod = '1D' | '1W' | '1M' | 'ALL';
-export type PolymarketPnlPeriod = '1d' | '1w' | '1m' | '1y' | 'ytd' | 'all';
-
 export type HyperliquidMarginMode = 'cross' | 'isolated' | '';
 
 export interface HyperliquidPosition {
@@ -62,43 +58,6 @@ export interface HyperliquidBlock {
   positionsCount: number;
   positions: HyperliquidPosition[];
   pnlSeries: Record<HyperliquidPnlPeriod, Array<{ t: number; v: number }>>;
-
-  selectedFrom?: number;
-}
-
-export interface PolymarketProfile {
-  name?: string;
-  pseudonym?: string;
-  bio?: string;
-  avatar?: string;
-  joinedAt?: string;
-  xUsername?: string;
-  takerTier?: string;
-  verifiedBadge?: boolean;
-  views?: number;
-}
-
-export interface PolymarketMarket {
-  market: string;
-  icon?: string;
-  outcome: string;
-  avg: number;
-  current: number;
-  value: number;
-  invested: number;
-  size?: number;
-  pnl: number;
-  pnlPct: number;
-}
-
-export interface PolymarketBlock {
-  profile: PolymarketProfile;
-  positionsValue: number;
-  pnlAllTime: number;
-  predictions: number;
-  positionsCount: number;
-  markets: PolymarketMarket[];
-  pnlSeries: Record<PolymarketPnlPeriod, Array<{ t: number; p: number }>>;
 
   selectedFrom?: number;
 }
@@ -261,8 +220,6 @@ export type HoverCardPlatformTotal = Pick<
 > & {
   upnlUsd?: number | null;
 
-  predictionsCount?: number | null;
-
   positionsCount?: number | null;
 
   points?: number | null;
@@ -321,8 +278,6 @@ export interface HoverCardResult {
 
   hyperliquid: HyperliquidBlock | null;
 
-  polymarket: PolymarketBlock | null;
-
   fomo?: FomoBlock | null;
 
   pumpfun?: PumpfunBlock | null;
@@ -348,7 +303,6 @@ export interface HoverCardResult {
     sources: {
       sf: SourceStatus;
       hyperliquid: SourceStatus;
-      polymarket: SourceStatus;
       fomo?: SourceStatus;
       pumpfun?: SourceStatus;
     };

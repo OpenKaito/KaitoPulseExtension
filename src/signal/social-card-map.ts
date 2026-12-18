@@ -1,3 +1,4 @@
+import { hiddenPlatforms } from '@/shared/hidden-platforms';
 import type {
   BadgeItem,
   FomoBlock,
@@ -9,8 +10,6 @@ import type {
   HoverCardWallet,
   HyperliquidBlock,
   HyperliquidPnlPeriod,
-  PolymarketBlock,
-  PolymarketPnlPeriod,
   PumpfunBlock,
   PumpfunWireHolding,
 } from '@/shared/social-card';
@@ -27,11 +26,9 @@ import type {
   HyperliquidAccount,
   HyperliquidSummary,
   NameTagEntry,
-  PolymarketAccount,
   PlatformAccountChip,
   PlatformMetrics,
   PopoverTotals,
-  PredictionSummary,
   ReferralTotals,
   SignalPopoverData,
   SignalProtocol,
@@ -57,12 +54,10 @@ import {
   count,
   countOrDash,
   dataAsOfLabel,
-  formatJoined,
   attestedPositionRow,
   tierLabel,
   perpPositionRow,
   points,
-  predictionMarketRow,
   truncateAddress,
   usdSigned,
   usd,
@@ -83,10 +78,6 @@ export function badgeToNameTagEntries(badge: BadgeItem | null): NameTagEntry[] {
   if (badge.platforms.hl) {
     const n = badge.platforms.hlPositions ?? 0;
     entries.push({ protocol: 'hyperliquid', positionsCount: n > 0 ? n : null });
-  }
-  if (badge.platforms.pm) {
-    const n = badge.platforms.pmPositions ?? 0;
-    entries.push({ protocol: 'polymarket', positionsCount: n > 0 ? n : null });
   }
 
   if (badge.platforms.fomo) {
@@ -125,58 +116,11 @@ function mapHyperliquidPreview(
   };
 }
 
-function mapPolymarketPreview(
-  pm: PolymarketBlock,
-  wallet: HoverCardWallet | null,
-): PolymarketAccount {
-  const joined = formatJoined(pm.profile.joinedAt);
-  const metaParts: string[] = [];
-  if (joined) metaParts.push(`Joined ${joined}`);
-  if (pm.profile.views != null) metaParts.push(`${compact(pm.profile.views)} views`);
-
-  const profileHandle = pm.profile.name ?? pm.profile.pseudonym ?? null;
-  return {
-    name:
-      profileHandle != null && !isGeneratedAddressName(profileHandle)
-        ? profileHandle
-        : wallet
-          ? walletChipLabel(wallet)
-          : '',
-    address: wallet?.address ?? null,
-    profileHandle,
-    avatarUrl: pm.profile.avatar,
-
-    anonymous: false,
-    hasDetail: true,
-    hasPositions: wallet?.hasPositions ?? pm.positionsCount > 0,
-    meta: metaParts.join('·'),
-    bio: pm.profile.bio ?? '',
-    positionsValue: usd(pm.positionsValue),
-    profitLoss: usd(pm.pnlAllTime),
-    profitLossNegative: pm.pnlAllTime < 0,
-    predictions: count(pm.predictions),
-
-    charts: polymarketCharts(pm),
-
-    positionsTotal: pm.positionsCount,
-    markets: pm.markets.map(predictionMarketRow),
-  };
-}
-
 const HYPERLIQUID_PERIODS: HyperliquidPnlPeriod[] = ['1D', '1W', '1M', 'ALL'];
-
-const POLYMARKET_PERIODS: Array<[label: string, wire: PolymarketPnlPeriod]> = [
-  ['1D', '1d'],
-  ['1W', '1w'],
-  ['1M', '1m'],
-  ['ALL', 'all'],
-];
 
 const HYPERLIQUID_SERIES_WINDOWS: Array<[label: string, wire: string]> = HYPERLIQUID_PERIODS.map(
   (period) => [period, period],
 );
-
-const POLYMARKET_SERIES_WINDOWS: Array<[label: string, wire: string]> = POLYMARKET_PERIODS;
 
 function platformCharts(
   windows: Array<[label: string, wire: string]>,
@@ -195,18 +139,6 @@ function platformCharts(
 function hyperliquidCharts(hl: HyperliquidBlock): Record<string, ChartPoint[]> {
   return Object.fromEntries(
     HYPERLIQUID_PERIODS.map((period) => [period, chartPoints(hl.pnlSeries[period], period)]),
-  );
-}
-
-function polymarketCharts(pm: PolymarketBlock): Record<string, ChartPoint[]> {
-  return Object.fromEntries(
-    POLYMARKET_PERIODS.map(([label, wire]) => [
-      label,
-      chartPoints(
-        (pm.pnlSeries[wire] ?? []).map((p) => ({ t: p.t, v: p.p })),
-        label,
-      ),
-    ]),
   );
 }
 
@@ -256,28 +188,6 @@ function chipOnlyHyperliquidAccount(wallet: HoverCardWallet): HyperliquidAccount
   };
 }
 
-function chipOnlyPolymarketAccount(wallet: HoverCardWallet): PolymarketAccount {
-  const served = wallet.address == null ? null : (wallet.displayName ?? null);
-  return {
-    name: walletDisplayName(wallet),
-    address: wallet.address,
-    profileHandle: served != null && served.length > 0 ? served : null,
-    avatarUrl: walletAvatarUrl(wallet),
-    anonymous: wallet.address == null,
-    hasDetail: wallet.address != null,
-    hasPositions: wallet.hasPositions === true,
-    meta: '',
-    bio: '',
-    positionsValue: NO_TOTAL,
-    profitLoss: NO_TOTAL,
-    profitLossNegative: false,
-    predictions: NO_TOTAL,
-    charts: {},
-    positionsTotal: 0,
-    markets: [],
-  };
-}
-
 function chipCount(accounts: unknown[], platformTotal: HoverCardPlatformTotal | undefined): number {
   return Math.max(accounts.length, platformTotal?.totalAccounts ?? 0);
 }
@@ -295,15 +205,6 @@ function attributeHyperliquid(
   if (!block) return null;
   const key = block.wallet.toLowerCase();
   return published.find((w) => w.address?.toLowerCase() === key) ?? null;
-}
-
-function attributePolymarket(
-  block: PolymarketBlock | null,
-  published: HoverCardWallet[],
-): HoverCardWallet | null {
-  if (!block || block.selectedFrom !== 1) return null;
-  const only = published.length === 1 ? published[0] : null;
-  return only?.address != null ? only : null;
 }
 
 function claimableCharts(
@@ -380,73 +281,6 @@ function mapHyperliquid(
     profitLossNegative: pnl.negative,
     upnl: upnl.text,
     upnlNegative: upnl.negative,
-    charts,
-    positionsTotal: preview?.positionsTotal ?? 0,
-  };
-}
-
-function mapPolymarket(
-  block: PolymarketBlock | null,
-  wallets: HoverCardWallet[] | undefined,
-  platformTotal: HoverCardPlatformTotal | undefined,
-): PredictionSummary | undefined {
-  const published = wallets == null ? null : publishedWallets('polymarket', wallets);
-  const attributed = published == null ? null : attributePolymarket(block, published);
-
-  const preview =
-    block && (attributed != null || published == null)
-      ? mapPolymarketPreview(block, attributed)
-      : null;
-
-  const accounts: PolymarketAccount[] =
-    published == null
-      ? preview
-        ? [preview]
-        : []
-      : published.map((wallet) =>
-          wallet === attributed && preview ? preview : chipOnlyPolymarketAccount(wallet),
-        );
-
-  if (platformTotal == null && accounts.length === 0) return undefined;
-
-  const singleWallet = published != null && published.length === 1 && preview != null;
-
-  const charts =
-    platformCharts(POLYMARKET_SERIES_WINDOWS, platformTotal?.pnlSeries) ??
-    claimableCharts(
-      preview?.charts ?? {},
-      singleWallet ? undefined : platformTotal,
-      preview != null,
-    );
-
-  if (platformTotal == null || singleWallet) {
-    return {
-      heading: preview?.name || accounts[0]?.name || PROTOCOL_LABEL.polymarket,
-      aggregate: false,
-      accounts,
-      accountCount: accounts.length,
-      positionsValue: preview?.positionsValue ?? NO_TOTAL,
-      profitLoss: preview?.profitLoss ?? NO_TOTAL,
-      profitLossNegative: preview?.profitLossNegative ?? false,
-      predictions: preview?.predictions ?? NO_TOTAL,
-      charts,
-      positionsTotal: preview?.positionsTotal ?? 0,
-    };
-  }
-
-  const value = platformFigure(platformTotal.valueUsd);
-  const pnl = platformFigure(platformTotal.pnlUsd);
-  const chips = chipCount(accounts, platformTotal);
-
-  return {
-    heading: accountsHeading(chips, PROTOCOL_LABEL.polymarket),
-    aggregate: true,
-    accounts,
-    accountCount: chips,
-    positionsValue: value.text,
-    profitLoss: pnl.text,
-    profitLossNegative: pnl.negative,
-    predictions: countOrDash(platformTotal.predictionsCount),
     charts,
     positionsTotal: preview?.positionsTotal ?? 0,
   };
@@ -705,12 +539,13 @@ function mapFollowerCount(
     : { label, value: count(raw) };
 }
 
-function inDisplayOrder(platforms: readonly string[]): string[] {
+function inDisplayOrder(platforms: readonly string[], hidden: ReadonlySet<string>): string[] {
   const rank = (platform: string) => {
     const index = (SIGNAL_PROTOCOLS as readonly string[]).indexOf(platform);
     return index === -1 ? SIGNAL_PROTOCOLS.length : index;
   };
   return platforms
+    .filter((platform) => !hidden.has(platform))
     .map((platform, index) => ({ platform, index }))
     .sort((a, b) => rank(a.platform) - rank(b.platform) || a.index - b.index)
     .map((entry) => entry.platform);
@@ -724,9 +559,11 @@ function totalPnlText(pnl: number): string {
 }
 
 function mapTotals(result: HoverCardResult): PopoverTotals | undefined {
-  const platforms = inDisplayOrder(result.tradingPlatforms ?? []);
-  const tier = accountSizeTierFromBucket(result.accountValue?.bucket);
-  const pnl = result.allTimePnl?.value;
+  const hidden = hiddenPlatforms(result.tradingPlatformTotals);
+  const platforms = inDisplayOrder(result.tradingPlatforms ?? [], hidden);
+  const servedHidden = (result.tradingPlatforms ?? []).some((platform) => hidden.has(platform));
+  const tier = servedHidden ? null : accountSizeTierFromBucket(result.accountValue?.bucket);
+  const pnl = servedHidden ? null : result.allTimePnl?.value;
 
   const accountValue: AccountValueTotal | undefined =
     tier == null
@@ -734,7 +571,7 @@ function mapTotals(result: HoverCardResult): PopoverTotals | undefined {
       : {
           tier,
           label: formatAccountSize(tier),
-          platforms: inDisplayOrder(result.accountValue?.platforms ?? platforms),
+          platforms: inDisplayOrder(result.accountValue?.platforms ?? platforms, hidden),
         };
 
   const allTimePnl: AllTimePnlTotal | undefined =
@@ -743,7 +580,7 @@ function mapTotals(result: HoverCardResult): PopoverTotals | undefined {
       : {
           text: `${result.allTimePnl?.fxApproximate ? '≈' : ''}${totalPnlText(pnl)}`,
           direction: pnl === 0 ? 'flat' : pnl < 0 ? 'loss' : 'gain',
-          platforms: inDisplayOrder(result.allTimePnl?.platforms ?? platforms),
+          platforms: inDisplayOrder(result.allTimePnl?.platforms ?? platforms, hidden),
           coverage: result.allTimePnl
             ? { covered: result.allTimePnl.coveredAccounts, total: result.allTimePnl.totalAccounts }
             : undefined,
@@ -756,9 +593,12 @@ function mapTotals(result: HoverCardResult): PopoverTotals | undefined {
 function mapReferralTotals(result: HoverCardResult): ReferralTotals | undefined {
   const referral = result.referral;
   if (!referral) return undefined;
+  const hidden = hiddenPlatforms(result.tradingPlatformTotals);
+  if (referral.platforms.some((entry) => hidden.has(entry.platform))) return undefined;
   const servedBy = (key: 'referredUsers' | 'referredVolume') =>
     inDisplayOrder(
       referral.platforms.filter((entry) => entry[key] != null).map((entry) => entry.platform),
+      hidden,
     );
   const out: ReferralTotals = {
     ...(referral.referredUsers != null
@@ -820,11 +660,6 @@ export function hoverCardToPopoverData(result: HoverCardResult): SignalPopoverDa
       result.hyperliquid,
       result.tradingWallets,
       platformTotal(result, 'hyperliquid'),
-    ),
-    polymarket: mapPolymarket(
-      result.polymarket,
-      result.tradingWallets,
-      platformTotal(result, 'polymarket'),
     ),
     fomo: mapTokenPlatform(
       'fomo',

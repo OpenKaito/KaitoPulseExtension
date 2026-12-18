@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { toSidebarRows, outcomeTone, formatShortAgo } = await import(
+const { toSidebarRows, formatShortAgo } = await import(
   '../src/signal/activity-sidebar/rows.ts'
 );
 
@@ -51,34 +51,15 @@ test('HL spot sell is marked Spot', () => {
   assert.equal(row.subject, 'HYPE · ~$3.2K · Spot');
 });
 
-test('PM: outcome goes in the tag, the market title is quoted', () => {
-  const [row] = toSidebarRows([
-    item({
-      platform: 'polymarket',
-      market: { id: '0xm', label: 'Will the Fed cut rates in December?', icon: '', outcome: 'Yes' },
-    }),
+test('a trade from a platform the extension does not support is not shown', () => {
+  const rows = toSidebarRows([
+    item({ eventId: 'e-hl' }),
+    item({ eventId: 'e-pm', platform: 'polymarket', market: { id: '0xm', label: 'M', icon: '' } }),
   ]);
-  assert.equal(row.tag, 'Bought Yes');
-  assert.equal(row.tone, 'up');
-  assert.equal(row.subject, '“Will the Fed cut rates in December?”');
-});
-
-test('PM without a catalogued title or outcome', () => {
-  const [row] = toSidebarRows([
-    item({ platform: 'polymarket', side: 'sell', market: { id: '0xm', label: '0xm', icon: '' } }),
-  ]);
-  assert.equal(row.tag, 'Sold');
-  assert.equal(row.tone, 'neutral');
-  assert.equal(row.subject, 'a Polymarket market');
-});
-
-test('only enumerable binary outcomes are coloured', () => {
-  assert.equal(outcomeTone('Yes'), 'up');
-  assert.equal(outcomeTone(' over '), 'up');
-  assert.equal(outcomeTone('Down'), 'down');
-  assert.equal(outcomeTone('Under'), 'down');
-  assert.equal(outcomeTone('Nemiga'), 'neutral');
-  assert.equal(outcomeTone(undefined), 'neutral');
+  assert.deepEqual(
+    rows.map((row) => row.key),
+    ['e-hl'],
+  );
 });
 
 test('missing name falls back to empty', () => {
@@ -96,7 +77,7 @@ test('short relative time like the X timeline', () => {
   assert.equal(formatShortAgo('bad', now), '');
 });
 
-const { formatSignedUsd } = await import('../src/signal/activity-sidebar/rows.ts');
+const { formatSignedUsd, mergeFeedStreams } = await import('../src/signal/activity-sidebar/rows.ts');
 
 test('HL position actions become the row tag; liquidations alone are red', () => {
   const rows = toSidebarRows([
@@ -137,4 +118,19 @@ test('signed USD: whole dollars from $10, cents below, compact from $100K, nothi
   assert.equal(formatSignedUsd('-123456'), '−$123.5K');
   assert.equal(formatSignedUsd('0.00'), '');
   assert.equal(formatSignedUsd(null), '');
+});
+
+test('a page of only unsupported trades shows nothing but still asks for the next trade page', () => {
+  const merged = mergeFeedStreams(
+    { items: [item({ eventId: 'e-pm', platform: 'polymarket' })], nextBefore: 'cursor-1' },
+    null,
+  );
+  assert.deepEqual(merged.rows, []);
+  assert.equal(merged.loadMore, 'trades');
+});
+
+test('an empty page that still has a cursor is not the end of the stream', () => {
+  const merged = mergeFeedStreams({ items: [], nextBefore: 'cursor-2' }, null);
+  assert.deepEqual(merged.rows, []);
+  assert.equal(merged.loadMore, 'trades');
 });

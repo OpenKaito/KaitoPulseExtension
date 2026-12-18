@@ -10,8 +10,6 @@ export type MockHyperliquid = 'off' | 'fill' | 'force';
 export type MockFomo = 'off' | 'fill' | 'force';
 export type MockPumpfun = 'off' | 'fill' | 'force';
 
-export type MockPolymarket = 'off' | 'fill' | 'force';
-
 export type MockWalletDetail = 'off' | 'served' | 'withheld';
 
 export type MockWallets =
@@ -41,8 +39,6 @@ export interface MockConfig {
 
   hoverCardHyperliquid: MockHyperliquid;
 
-  hoverCardPolymarket: MockPolymarket;
-
   hoverCardFomo: MockFomo;
 
   hoverCardPumpfun: MockPumpfun;
@@ -63,7 +59,6 @@ export const MOCK_DEFAULTS: MockConfig = {
   hoverCardTotals: 'off',
   hoverCardFollowers: 'off',
   hoverCardHyperliquid: 'off',
-  hoverCardPolymarket: 'off',
   hoverCardFomo: 'off',
   hoverCardPumpfun: 'off',
   hoverCardWalletDetail: 'off',
@@ -313,7 +308,7 @@ export const MOCK_SWITCHES: MockSwitch[] = [
           lines: [
             { key: 'Acct value', value: '1+ floor', tone: 'ghost' },
             { key: 'All-time P&L', value: '—', tone: 'ghost' },
-            { key: 'Platforms', value: 'HL · PM', tone: 'muted' },
+            { key: 'Platforms', value: 'HL', tone: 'muted' },
           ],
         },
       },
@@ -394,46 +389,6 @@ export const MOCK_SWITCHES: MockSwitch[] = [
           lines: [
             { key: 'Hyperliquid', value: 'synthetic', tone: 'value' },
             { key: 'Positions', value: '3 (1 no liq.)', tone: 'value' },
-          ],
-        },
-      },
-    ],
-  },
-  {
-    key: 'hoverCardPolymarket',
-    label: 'Payload: Polymarket block',
-    group: 'Advanced payload overrides',
-    rest: 'off',
-    description:
-      'Substitutes a synthetic Polymarket account — a named profile, 3 open markets (one losing) ' +
-      'and the six P&L windows. No dev backend returns one, so without this the platform card, ' +
-      'the markets table, Predictions and the chip identity are unreachable locally. Pair it with ' +
-      'wallet visibility "mixed" to see the chip carry Polymarket\'s own name and avatar.',
-    kind: 'select',
-    options: [
-      {
-        value: 'off',
-        note: 'real block',
-        preview: { lines: [{ key: 'Polymarket', value: 'backend', tone: 'muted' }] },
-      },
-      {
-        value: 'fill',
-        note: 'only when the backend returned none',
-        preview: {
-          lines: [
-            { key: 'Polymarket', value: 'if absent', tone: 'ghost' },
-            { key: 'Markets', value: '3', tone: 'value' },
-          ],
-        },
-      },
-      {
-        value: 'force',
-        note: 'always replace what came back',
-        preview: {
-          lines: [
-            { key: 'Polymarket', value: 'synthetic', tone: 'value' },
-            { key: 'Markets', value: '3 (1 losing)', tone: 'value' },
-            { key: 'P&L windows', value: '6', tone: 'muted' },
           ],
         },
       },
@@ -529,8 +484,8 @@ export const MOCK_SWITCHES: MockSwitch[] = [
     rest: 'off',
     description:
       'Answers POST /wallet-detail for every chip. The fixture serves seven Hyperliquid ' +
-      'positions and five Polymarket markets — more than the hover card previews — so a drawer ' +
-      'still showing three rows is reading the preview block instead of the wallet.',
+      'positions — more than the hover card previews — so a drawer still showing three rows is ' +
+      'reading the preview block instead of the wallet.',
     kind: 'select',
     options: [
       {
@@ -544,7 +499,6 @@ export const MOCK_SWITCHES: MockSwitch[] = [
         preview: {
           lines: [
             { key: 'Hyperliquid', value: '7 positions', tone: 'value' },
-            { key: 'Polymarket', value: '5 markets', tone: 'value' },
             { key: 'Figures', value: 'per address', tone: 'value' },
           ],
         },
@@ -729,7 +683,6 @@ const NO_HOVER_CARD_OVERRIDES = {
   hoverCardTotals: 'off',
   hoverCardFollowers: 'off',
   hoverCardHyperliquid: 'off',
-  hoverCardPolymarket: 'off',
   hoverCardFomo: 'off',
   hoverCardPumpfun: 'off',
   hoverCardWalletDetail: 'off',
@@ -789,7 +742,6 @@ export const MOCK_SCENARIOS: MockScenarioPreset[] = [
       ...NO_HOVER_CARD_OVERRIDES,
       popup: 'live',
       hoverCardHyperliquid: 'force',
-      hoverCardPolymarket: 'force',
       hoverCardWallets: 'anon',
     },
   },
@@ -801,7 +753,6 @@ export const MOCK_SCENARIOS: MockScenarioPreset[] = [
       ...NO_HOVER_CARD_OVERRIDES,
       popup: 'live',
       hoverCardHyperliquid: 'force',
-      hoverCardPolymarket: 'force',
       hoverCardWallets: 'mixed',
       hoverCardWalletDetail: 'served',
     },
@@ -824,17 +775,6 @@ export const MOCK_SCENARIOS: MockScenarioPreset[] = [
       ...NO_HOVER_CARD_OVERRIDES,
       popup: 'live',
       hoverCardPumpfun: 'force',
-    },
-  },
-  {
-    id: 'pm-identity',
-    name: 'Polymarket identity',
-    blurb: "a revealed address, so the chip carries Polymarket's own name",
-    patch: {
-      ...NO_HOVER_CARD_OVERRIDES,
-      popup: 'live',
-      hoverCardPolymarket: 'force',
-      hoverCardWallets: 'mixed',
     },
   },
   {

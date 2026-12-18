@@ -150,8 +150,7 @@ const baseResult = {
   twitterId: '1',
   smartFollowers: null,
   hyperliquid: null,
-  polymarket: null,
-  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'miss', polymarket: 'miss' } },
+  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'miss' } },
 } as const;
 
 test("pump.fun's third cell is its lifetime buy volume from the platform total", () => {
@@ -257,6 +256,7 @@ test('hover card data carries every bound platform and its category', () => {
     ...baseResult,
     tradingPlatformTotals: [
       total({ platform: 'polymarket', valueUsd: 10 }),
+      total({ platform: 'pumpfun', valueUsd: 10 }),
       total({ platform: 'binance', valueUsd: 1 }),
       total({ platform: 'bybit', valueUsd: 2, category: 'cex' }),
       total({ platform: 'lighter', valueUsd: 3, category: 'cex' }),
@@ -264,53 +264,15 @@ test('hover card data carries every bound platform and its category', () => {
     ],
   });
   const bound = boundPlatforms(data);
-  assert.deepEqual(bound, ['polymarket', 'binance', 'okx', 'bybit', 'lighter']);
+  assert.deepEqual(bound, ['pumpfun', 'binance', 'okx', 'bybit', 'lighter']);
   const layout = popoverLayout(bound, data.platformCategories);
   assert.deepEqual(
     layout.kind === 'tabs' ? layout.tabs.map((t) => [t.category, t.platforms]) : null,
     [
       ['cex', ['lighter', 'binance', 'okx', 'bybit']],
-      ['prediction', ['polymarket']],
+      ['memecoin', ['pumpfun']],
     ],
   );
-});
-
-test('polymarket series from the platform total reaches the summary charts', () => {
-  const data = hoverCardToPopoverData({
-    ...baseResult,
-    tradingPlatformTotals: [
-      total({
-        platform: 'polymarket',
-        totalAccounts: 2,
-        pnlUsd: 5,
-        pnlSeries: {
-          '1d': [
-            { t: 1, v: 1 },
-            { t: 2, v: 3 },
-          ],
-          all: [{ t: 1, v: 4 }],
-        },
-      }),
-    ],
-  });
-  assert.deepEqual(Object.keys(data.polymarket?.charts ?? {}), ['1D', '1W', '1M', 'ALL']);
-  assert.equal(data.polymarket?.charts['1D']?.length, 2);
-});
-
-test('polymarket platform series is read in either key case', () => {
-  const data = hoverCardToPopoverData({
-    ...baseResult,
-    tradingPlatformTotals: [
-      total({
-        platform: 'polymarket',
-        totalAccounts: 2,
-        pnlUsd: 5,
-        pnlSeries: { '1D': [{ t: 1, v: 1 }], ALL: [{ t: 1, v: 4 }, { t: 2, v: 5 }] },
-      }),
-    ],
-  });
-  assert.equal(data.polymarket?.charts['1D']?.length, 1);
-  assert.equal(data.polymarket?.charts.ALL?.length, 2);
 });
 
 const { hasChartPoints, servedPeriod } = await import('../src/signal/shared/chart-periods.ts');
@@ -351,7 +313,8 @@ test('referral and points land on each platform block; a 0 is kept, withheld fig
         referredVolume: null,
         platforms: [
           { platform: 'hyperliquid', referredUsers: 128, referredVolume: 1000 },
-          { platform: 'polymarket', referredUsers: 0, referredVolume: null },
+          { platform: 'lighter', referredUsers: 0, referredVolume: null },
+          { platform: 'polymarket', referredUsers: 3, referredVolume: null },
           { platform: 'okx', referredUsers: null, referredVolume: null },
           { platform: 'kraken', referredUsers: 9, referredVolume: null },
         ],
@@ -360,8 +323,8 @@ test('referral and points land on each platform block; a 0 is kept, withheld fig
     }),
     {
       hyperliquid: { referredTraders: '128', referredVolume: '$1,000' },
-      polymarket: { referredTraders: '0' },
       variational: { points: '12,940' },
+      lighter: { referredTraders: '0' },
     },
   );
   assert.equal(platformMetricsByPlatform({}), undefined);
@@ -533,14 +496,31 @@ test('referral totals map to the two header tiles, each with the platforms that 
       referredVolume: 2955,
       platforms: [
         { platform: 'hyperliquid', referredUsers: 46, referredVolume: 2955 },
-        { platform: 'polymarket', referredUsers: 48, referredVolume: null },
+        { platform: 'lighter', referredUsers: 48, referredVolume: null },
       ],
     },
   });
   assert.deepEqual(data.referralTotals, {
-    referredUsers: { text: count(94), platforms: ['hyperliquid', 'polymarket'] },
+    referredUsers: { text: count(94), platforms: ['hyperliquid', 'lighter'] },
     referredVolume: { text: usd(2955, 0), platforms: ['hyperliquid'] },
   });
+});
+
+test('referral totals a server still mixed a prediction platform into are withheld, not shown with it summed in', () => {
+  const data = hoverCardToPopoverData({
+    ...baseResult,
+    referral: {
+      referredUsers: 99,
+      referredVolume: 2955,
+      platforms: [
+        { platform: 'hyperliquid', referredUsers: 46, referredVolume: 2955 },
+        { platform: 'lighter', referredUsers: 48, referredVolume: null },
+        { platform: 'polymarket', referredUsers: 5, referredVolume: null },
+      ],
+    },
+    tradingPlatformTotals: [total({ platform: 'polymarket', category: 'prediction' })],
+  });
+  assert.equal(data.referralTotals, undefined);
 });
 
 test('a withheld referral total is left out, not shown as 0; a served 0 is kept', () => {
@@ -568,10 +548,14 @@ test('the All-Time P&L total prints as the main site does: no sign on zero, cent
   assert.equal(text(670717.97, true), '≈+$670,718');
 });
 
-test('totals marks follow the display order, not the served value order, as on the main site', () => {
+test('a server that still served a prediction platform: its marks drop and the two totals are withheld', () => {
   const data = hoverCardToPopoverData({
     ...baseResult,
-    tradingPlatforms: ['pumpfun', 'lighter', 'hyperliquid', 'polymarket'],
+    tradingPlatforms: ['pumpfun', 'ibkr', 'lighter', 'hyperliquid', 'polymarket'],
+    tradingPlatformTotals: [
+      total({ platform: 'polymarket', category: 'prediction' }),
+      total({ platform: 'ibkr', category: 'brokerage' }),
+    ],
     accountValue: { bucket: '10M+', currency: 'USD', coveredAccounts: 1, totalAccounts: 1, platforms: null },
     allTimePnl: { value: -1, fxApproximate: false, currency: 'USD', coveredAccounts: 1, totalAccounts: 1 },
     referral: {
@@ -583,18 +567,72 @@ test('totals marks follow the display order, not the served value order, as on t
       ],
     },
   } as never);
-  const order = ['hyperliquid', 'polymarket', 'pumpfun', 'lighter'];
+  assert.deepEqual(data.totals?.platforms, ['hyperliquid', 'pumpfun', 'lighter', 'ibkr']);
+  assert.equal(data.totals?.accountValue, undefined);
+  assert.equal(data.totals?.allTimePnl, undefined);
+  assert.deepEqual(data.referralTotals?.referredVolume?.platforms, ['hyperliquid', 'variational']);
+});
+
+test('totals marks follow the display order and keep brokerages when no prediction platform was served', () => {
+  const data = hoverCardToPopoverData({
+    ...baseResult,
+    tradingPlatforms: ['pumpfun', 'ibkr', 'lighter', 'hyperliquid'],
+    tradingPlatformTotals: [total({ platform: 'ibkr', category: 'brokerage' })],
+    accountValue: { bucket: '10M+', currency: 'USD', coveredAccounts: 1, totalAccounts: 1, platforms: null },
+    allTimePnl: { value: -1, fxApproximate: false, currency: 'USD', coveredAccounts: 1, totalAccounts: 1 },
+  } as never);
+  const order = ['hyperliquid', 'pumpfun', 'lighter', 'ibkr'];
   assert.deepEqual(data.totals?.accountValue?.platforms, order);
   assert.deepEqual(data.totals?.allTimePnl?.platforms, order);
-  assert.deepEqual(data.referralTotals?.referredVolume?.platforms, ['hyperliquid', 'variational']);
 });
 
 const { isGeneratedAddressName } = await import('../src/signal/social-card-map.ts');
 
-test("Polymarket's generated username (address + timestamp) is not a name", () => {
+test('a generated username (address + timestamp) is not a name', () => {
   assert.equal(isGeneratedAddressName('0xC962f94367fcfcd5D663954512dD775981D6966e-1787019743805'), true);
   assert.equal(isGeneratedAddressName('0xc962f94367fcfcd5d663954512dd775981d6966e'), true);
   assert.equal(isGeneratedAddressName('pplabu'), false);
   assert.equal(isGeneratedAddressName('0xBuilder'), false);
   assert.equal(isGeneratedAddressName(null), false);
+});
+
+test('published wallets keep backend order; anonymous ones keep their ordinal and get no name or avatar', () => {
+  const accounts = hoverCardToPopoverData({
+    ...baseResult,
+    tradingWallets: [
+      chip({ platform: 'pumpfun', address: 'FxPump1111111111111111111111111111111111111', ordinal: 1, displayName: 'degen', avatarUrl: 'https://example.test/a.png' }),
+      chip({ platform: 'pumpfun', ordinal: 2, displayName: 'Quillon', avatarUrl: 'https://example.test/b.png' }),
+      chip({ platform: 'pumpfun', ordinal: 5 }),
+    ],
+    tradingPlatformTotals: [total({ platform: 'pumpfun', totalAccounts: 3 })],
+  }).pumpfun?.accounts;
+  assert.deepEqual(
+    accounts?.map((a) => [a.name, a.avatarUrl ?? null, a.anonymous]),
+    [
+      ['degen', 'https://example.test/a.png', false],
+      ['Address 2', null, true],
+      ['Address 5', null, true],
+    ],
+  );
+});
+
+test('a revealed account with no usable served name falls back to its address', () => {
+  const chips = hoverCardToPopoverData({
+    ...baseResult,
+    tradingWallets: [
+      chip({ platform: 'lighter', address: '0x1111000000000000000000000000000000002222', ordinal: 1, displayName: '' }),
+      chip({
+        platform: 'lighter',
+        address: '0x3333000000000000000000000000000000004444',
+        ordinal: 2,
+        displayName: '0x3333000000000000000000000000000000004444-1787019743805',
+      }),
+      chip({ platform: 'lighter', address: '0x5555000000000000000000000000000000006666', ordinal: 3, displayName: 'Marlowe' }),
+    ],
+    tradingPlatformTotals: [total({ platform: 'lighter', totalAccounts: 3 })],
+  }).lighter?.accounts;
+  assert.deepEqual(
+    chips?.map((c) => c.label),
+    ['0x1111…2222', '0x3333…4444', 'Marlowe'],
+  );
 });

@@ -101,7 +101,6 @@ if (unexpectedConnect.length || missingConnect.length) {
 }
 
 const expectedVerifierOrigins = new Set([
-  'https://*.polymarket.com/*',
   'https://hub.axisrobotics.ai/*',
   'https://omni.variational.io/*',
   'https://app.lighter.xyz/*',

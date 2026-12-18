@@ -96,17 +96,6 @@
     rgb(150 252 228 / 0%) 58px
   );
 }
-
-.signal-popover .signal-popover__card--polymarket {
-  background-image: linear-gradient(
-    to bottom,
-    rgb(47 92 255 / 23%) 0px,
-    rgb(47 92 255 / 20%) 26px,
-    rgb(47 92 255 / 13%) 48px,
-    rgb(47 92 255 / 0%) 72px
-  );
-}
-
 .signal-popover .signal-popover__card--fomo {
   background-image: linear-gradient(
     to bottom,
@@ -140,17 +129,6 @@
     #070707 58px
   );
 }
-
-.signal-popover.signal-popover--dark .signal-popover__card--polymarket {
-  background-image: linear-gradient(
-    to bottom,
-    #13182b 0px,
-    #14161f 24px,
-    #111214 49px,
-    #070707 73px
-  );
-}
-
 .signal-popover.signal-popover--dark .signal-popover__card--fomo {
   background-image: linear-gradient(
     to bottom,
@@ -223,11 +201,6 @@
 .signal-popover .signal-popover__card--hyperliquid .signal-popover__chip-label {
   color: #0d947c;
 }
-
-.signal-popover .signal-popover__card--polymarket .signal-popover__chip-label {
-  color: #3b5bdb;
-}
-
 .signal-popover .signal-popover__card--fomo .signal-popover__chip-label {
   color: #6355e0;
 }
@@ -249,11 +222,6 @@
   .signal-popover__chip-label {
   color: #96fce4;
 }
-
-.signal-popover.signal-popover--dark .signal-popover__card--polymarket .signal-popover__chip-label {
-  color: #89a2ff;
-}
-
 .signal-popover.signal-popover--dark .signal-popover__card--fomo .signal-popover__chip-label {
   color: #eaedff;
 }
@@ -496,7 +464,7 @@
   scrollbar-color: transparent transparent;
 }
 
-.signal-popover .signal-popover__card .signal-popover__pmlist,
+.signal-popover .signal-popover__card .signal-popover__tokenlist,
 .signal-popover .signal-popover__card .signal-popover__market {
   max-height: 384px;
   overflow-y: auto;
@@ -560,7 +528,7 @@
   border-radius: 0;
 }
 
-.signal-popover .signal-popover__pmlist .signal-popover__market-icon {
+.signal-popover .signal-popover__tokenlist .signal-popover__market-icon {
   width: 24px;
   height: 24px;
 }

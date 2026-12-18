@@ -419,7 +419,7 @@ export class Orchestrator {
         const trading = badge?.trading;
 
         const hasTradingChip =
-          !!trading && (trading.bucket !== null || trading.platforms.length > 0);
+          !!trading && (trading.bucket !== null || trading.platforms.some(isSignalProtocol));
         if (entries.length === 0 && !hasTradingChip) {
           this.markNameTagEmpty(tag);
           return;

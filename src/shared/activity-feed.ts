@@ -1,4 +1,4 @@
-export type ActivityFeedPlatform = 'hyperliquid' | 'polymarket';
+export type ActivityFeedPlatform = 'hyperliquid';
 
 export interface ActivityFeedConfig {
   enabled: boolean;
@@ -9,7 +9,7 @@ export interface ActivityFeedItem {
   eventId: string;
   platform: ActivityFeedPlatform | string;
   actor: { twitterId: string; handle: string; avatarUrl: string; name?: string };
-  market: { id: string; label: string; icon: string; outcome?: string };
+  market: { id: string; label: string; icon: string };
   side: 'buy' | 'sell' | string;
   price: string;
   quantity: string;

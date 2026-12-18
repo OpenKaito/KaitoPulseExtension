@@ -3,7 +3,6 @@ export const ACCOUNT_VALUE_LABEL = 'Account Value';
 export const UPNL_LABEL = 'UPnL';
 
 export const POSITIONS_VALUE_LABEL = 'Positions Value';
-export const PREDICTIONS_LABEL = 'Markets';
 export const TRADES_LABEL = 'Trades';
 export const POINTS_LABEL = 'Points';
 export const BUY_VOLUME_LABEL = 'Buy Volume';
@@ -26,7 +25,6 @@ export function showingPositionsLabel(shown: number, total: number): string {
 
 export const GROUP_ACCOUNT_VALUE_LABEL = 'Total Account Value';
 export const GROUP_UPNL_LABEL = 'Total UPnL';
-export const GROUP_POSITIONS_VALUE_LABEL = 'Total Positions Value';
 
 export const GROUP_PROFIT_LOSS_ALL_TIME_LABEL = 'Profit/Loss (All-Time)';
 

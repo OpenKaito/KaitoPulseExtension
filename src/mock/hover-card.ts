@@ -17,10 +17,6 @@ import type {
   PumpfunWireProfile,
   PumpfunWireWindowPnl,
   HyperliquidPosition,
-  PolymarketBlock,
-  PolymarketMarket,
-  PolymarketPnlPeriod,
-  PolymarketProfile,
   ProfileCardMode,
 } from '@/shared/social-card';
 import type {
@@ -33,7 +29,7 @@ import { mockConfig, watchMockConfig, type MockConfig } from './settings';
 const MOCK_BUCKET = '10M+';
 const MOCK_PNL = 9_097_494;
 
-const MOCK_PLATFORMS = ['hyperliquid', 'polymarket'];
+const MOCK_PLATFORMS = ['hyperliquid'];
 
 const MOCK_VERIFIED_FOLLOWERS = 880;
 const MOCK_ACTIVE_FOLLOWERS = 1_200;
@@ -110,74 +106,6 @@ const HL_SERIES: Record<
   '1W': { points: 28, stepMs: 6 * 60 * 60 * 1000, end: -3_517.4, swing: 2_600 },
   '1M': { points: 30, stepMs: 24 * 60 * 60 * 1000, end: 6_204.18, swing: 4_100 },
   ALL: { points: 36, stepMs: 30 * 24 * 60 * 60 * 1000, end: HL_PNL_ALL_TIME, swing: 21_000 },
-};
-
-const PM_PROXY_WALLET = '0x7737bf5f66d0ba7e1c1ac1b1a2a0d5c3e9f4b5a6';
-const PM_POSITIONS_VALUE = 9_113.22;
-const PM_PNL_ALL_TIME = 14_023.09;
-const PM_PREDICTIONS = 590;
-const PM_POSITIONS_TOTAL = 5;
-
-const PM_AVATAR_URL =
-  'https://pbs.twimg.com/profile_images/1878000000000000000/kaito-fixture_400x400.jpg';
-
-const PM_PROFILE: PolymarketProfile = {
-  name: 'Marlowe',
-  pseudonym: 'Marlowe',
-  avatar: PM_AVATAR_URL,
-  bio: 'Trading elections and rate decisions. Not financial advice.',
-  joinedAt: '2024-03-11T00:00:00.000Z',
-  takerTier: 'Tier 2',
-  verifiedBadge: true,
-  views: 128_400,
-};
-
-const PM_MARKETS: PolymarketMarket[] = [
-  {
-    market: 'Will Bitcoin close above $150k in 2026?',
-    outcome: 'Yes',
-    avg: 0.42,
-    current: 0.55,
-    value: 5_500,
-    invested: 4_200,
-    size: 10_000,
-    pnl: 1_300,
-    pnlPct: 30.95,
-  },
-  {
-    market: 'US recession declared before 2027?',
-    outcome: 'No',
-    avg: 0.71,
-    current: 0.63,
-    value: 2_520,
-    invested: 2_840,
-    size: 4_000,
-    pnl: -320,
-    pnlPct: -11.27,
-  },
-  {
-    market: 'Fed cuts rates in September?',
-    outcome: 'Yes',
-    avg: 0.28,
-    current: 0.38,
-    value: 1_093.22,
-    invested: 806,
-    size: 2_877,
-    pnl: 287.22,
-    pnlPct: 35.64,
-  },
-];
-
-const PM_SERIES: Record<
-  PolymarketPnlPeriod,
-  { points: number; stepMs: number; end: number; swing: number }
-> = {
-  '1d': { points: 24, stepMs: 60 * 60 * 1000, end: 412.6, swing: 260 },
-  '1w': { points: 28, stepMs: 6 * 60 * 60 * 1000, end: 1_904.11, swing: 1_100 },
-  '1m': { points: 30, stepMs: 24 * 60 * 60 * 1000, end: 4_612.4, swing: 2_800 },
-  '1y': { points: 24, stepMs: 15 * 24 * 60 * 60 * 1000, end: 11_308.5, swing: 6_400 },
-  ytd: { points: 32, stepMs: 7 * 24 * 60 * 60 * 1000, end: 9_770.3, swing: 5_200 },
-  all: { points: 36, stepMs: 30 * 24 * 60 * 60 * 1000, end: PM_PNL_ALL_TIME, swing: 9_000 },
 };
 
 const PUMPFUN_VALUE_USD = 21_408.9;
@@ -309,26 +237,14 @@ const WALLET_ORDINALS = [1, 2, 5];
 
 const SECOND_WALLET_ADDRESS: Record<string, string> = {
   hyperliquid: '0x2b91ff40c7d5a6e83f1c0d9b7a4e26c58d031f7a',
-  polymarket: '0x51ac0d3e6b8f92471da5c0e7b3f18d64a92c7e05',
 };
 
 const HL_TOTAL_ACCOUNTS = 6;
-const PM_TOTAL_ACCOUNTS = 4;
-
-const WALLET_PM_NAMES = ['Marlowe', 'Quillon', 'Tessaly'];
-
-const WALLET_PM_AVATARS: Array<string | null> = [PM_AVATAR_URL, '', null];
-
 const WALLET_HL_UPNL_USD = 8_650.02;
-const WALLET_PM_PREDICTIONS = 590;
-
 const PLATFORM_SERIES_SPREAD = 2.4;
 
 const WALLET_HL_VALUE_USD = 455_426.97;
 const WALLET_HL_PNL_USD = -14_023.09;
-const WALLET_PM_VALUE_USD = 9_113.22;
-const WALLET_PM_PNL_USD = 14_023.09;
-
 function scopeOf(raw: string): Set<string> | 'all' {
   const trimmed = raw.trim();
   if (!trimmed || trimmed === 'all') return 'all';
@@ -356,7 +272,6 @@ function describe(config: MockConfig): string | undefined {
     config.hoverCardTotals !== 'off' ? `totals=${config.hoverCardTotals}` : null,
     config.hoverCardFollowers !== 'off' ? `followers=${config.hoverCardFollowers}` : null,
     config.hoverCardHyperliquid !== 'off' ? `hyperliquid=${config.hoverCardHyperliquid}` : null,
-    config.hoverCardPolymarket !== 'off' ? `polymarket=${config.hoverCardPolymarket}` : null,
     config.hoverCardWalletDetail !== 'off' ? `walletDetail=${config.hoverCardWalletDetail}` : null,
     config.hoverCardWallets !== 'off' ? `wallets=${config.hoverCardWallets}` : null,
     config.hoverCardScenario !== 'live' ? `scenario=${config.hoverCardScenario}` : null,
@@ -468,35 +383,6 @@ function applyHyperliquidMock(config: MockConfig, result: HoverCardResult): Hove
   return { ...result, hyperliquid: syntheticHyperliquidBlock() };
 }
 
-function polymarketSeries(now: number): PolymarketBlock['pnlSeries'] {
-  return Object.fromEntries(
-    (Object.keys(PM_SERIES) as PolymarketPnlPeriod[]).map((period) => {
-      const { points, stepMs, end, swing } = PM_SERIES[period];
-      const last = points - 1;
-      return [
-        period,
-        Array.from({ length: points }, (_, i) => ({
-          t: now - (last - i) * stepMs,
-          p: end * (i / last) + swing * Math.sin(i * 0.8) * (1 - i / last),
-        })),
-      ];
-    }),
-  ) as PolymarketBlock['pnlSeries'];
-}
-
-function syntheticPolymarketBlock(): PolymarketBlock {
-  return {
-    profile: PM_PROFILE,
-    positionsValue: PM_POSITIONS_VALUE,
-    pnlAllTime: PM_PNL_ALL_TIME,
-    predictions: PM_PREDICTIONS,
-    positionsCount: PM_POSITIONS_TOTAL,
-    markets: PM_MARKETS,
-    pnlSeries: polymarketSeries(Date.now()),
-    selectedFrom: 1,
-  };
-}
-
 function fomoSeries(now: number): FomoBlock['pnlSeries'] {
   return Object.fromEntries(
     (Object.keys(FOMO_SERIES) as FomoPnlPeriod[]).map((period) => {
@@ -538,7 +424,6 @@ function withFomoPlatformTotal(result: HoverCardResult): HoverCardPlatformTotal[
       valueUsd: FOMO_EQUITY,
       pnlUsd: FOMO_PNL_ALL_TIME,
       upnlUsd: null,
-      predictionsCount: null,
     },
   ];
 }
@@ -588,7 +473,6 @@ function applyPumpfunMock(config: MockConfig, result: HoverCardResult): HoverCar
         valueUsd: PUMPFUN_VALUE_USD,
         pnlUsd: null,
         upnlUsd: null,
-        predictionsCount: null,
       },
     ],
     tradingPlatforms: [...new Set([...(result.tradingPlatforms ?? []), 'pumpfun'])],
@@ -608,14 +492,6 @@ function applyFomoMock(config: MockConfig, result: HoverCardResult): HoverCardRe
   };
 }
 
-function applyPolymarketMock(config: MockConfig, result: HoverCardResult): HoverCardResult {
-  const mode = config.hoverCardPolymarket;
-  if (mode === 'off') return result;
-  if (mode === 'fill' && result.polymarket) return result;
-
-  return { ...result, polymarket: syntheticPolymarketBlock() };
-}
-
 function walletsFor(
   variant: MockConfig['hoverCardWallets'],
   platform: string,
@@ -625,10 +501,10 @@ function walletsFor(
   const revealed = variant !== 'anon' && firstAddress !== null;
 
   const secondAddress = variant === 'anon' ? null : (SECOND_WALLET_ADDRESS[platform] ?? null);
-  const identity = (index: number): Pick<HoverCardWallet, 'displayName' | 'avatarUrl'> =>
-    platform === 'polymarket'
-      ? { displayName: WALLET_PM_NAMES[index], avatarUrl: WALLET_PM_AVATARS[index] }
-      : { displayName: null, avatarUrl: null };
+  const identity = (_index: number): Pick<HoverCardWallet, 'displayName' | 'avatarUrl'> => ({
+    displayName: null,
+    avatarUrl: null,
+  });
 
   return [
     {
@@ -662,13 +538,12 @@ function walletsFor(
 }
 
 function platformSeries(
-  platform: string,
   pnlUsd: number,
   now: number,
 ): Record<string, Array<{ t: number; v: number }>> {
   const spec: Record<string, { points: number; stepMs: number; end: number; swing: number }> =
-    platform === 'hyperliquid' ? HL_SERIES : PM_SERIES;
-  const allWindow = platform === 'hyperliquid' ? 'ALL' : 'all';
+    HL_SERIES;
+  const allWindow = 'ALL';
 
   return Object.fromEntries(
     Object.entries(spec).map(([window, { points, stepMs, end, swing }]) => {
@@ -704,8 +579,7 @@ function totalFor(
     valueUsd: variant === 'pnl-only' ? null : valueUsd,
     pnlUsd: variant === 'av-only' ? null : pnlUsd,
     upnlUsd: platform === 'hyperliquid' ? WALLET_HL_UPNL_USD : null,
-    predictionsCount: platform === 'polymarket' ? WALLET_PM_PREDICTIONS : null,
-    ...(variant === 'no-series' ? {} : { pnlSeries: platformSeries(platform, pnlUsd, Date.now()) }),
+    ...(variant === 'no-series' ? {} : { pnlSeries: platformSeries(pnlUsd, Date.now()) }),
   };
 }
 
@@ -714,7 +588,6 @@ function applyWalletVisibilityMock(config: MockConfig, result: HoverCardResult):
   if (variant === 'off') return result;
 
   const hl = result.hyperliquid;
-  const pm = result.polymarket;
 
   const wallets: HoverCardWallet[] = [];
   const totals: HoverCardPlatformTotal[] = [];
@@ -729,19 +602,6 @@ function applyWalletVisibilityMock(config: MockConfig, result: HoverCardResult):
         HL_TOTAL_ACCOUNTS,
         WALLET_HL_VALUE_USD,
         WALLET_HL_PNL_USD,
-      ),
-    );
-  }
-  if (pm) {
-    wallets.push(...walletsFor(variant, 'polymarket', PM_PROXY_WALLET, pm.positionsCount > 0));
-    totals.push(
-      totalFor(
-        variant,
-        'polymarket',
-        'Positions Value',
-        PM_TOTAL_ACCOUNTS,
-        WALLET_PM_VALUE_USD,
-        WALLET_PM_PNL_USD,
       ),
     );
   }
@@ -797,42 +657,6 @@ function syntheticHyperliquidDetail(
   };
 }
 
-function syntheticPolymarketDetail(
-  address: string,
-  offset: number,
-  limit: number,
-): WalletDetailResult {
-  const k = addressScale(address);
-  const rows: PolymarketMarket[] = Array.from({ length: PM_POSITIONS_TOTAL }, (_, i) => {
-    const base = PM_MARKETS[i % PM_MARKETS.length];
-    const drift = 1 + i * 0.17;
-    return {
-      ...base,
-      market: i < PM_MARKETS.length ? base.market : `${base.market} (${i + 1})`,
-      value: base.value * k * drift,
-      invested: base.invested * k * drift,
-      pnl: base.pnl * k * (i % 2 === 0 ? drift : -drift),
-    };
-  });
-  const page = rows.slice(offset, offset + limit);
-  return {
-    platform: 'polymarket',
-    address,
-    total: rows.length,
-    offset,
-    limit,
-    hasMore: offset + page.length < rows.length,
-    batchId: 1,
-    summary: {
-      positionsValue: PM_POSITIONS_VALUE * k,
-      pnlAllTime: PM_PNL_ALL_TIME * k,
-      predictions: Math.round(PM_PREDICTIONS * k),
-      positionsCount: rows.length,
-    },
-    markets: page,
-  };
-}
-
 export async function applyWalletDetailMock(
   request: WalletDetailRequest,
 ): Promise<WalletDetailOutcome | null> {
@@ -845,10 +669,7 @@ export async function applyWalletDetailMock(
   const limit = request.limit ?? 50;
   return {
     outcome: 'ok',
-    detail:
-      request.platform === 'polymarket'
-        ? syntheticPolymarketDetail(request.address, offset, limit)
-        : syntheticHyperliquidDetail(request.address, offset, limit),
+    detail: syntheticHyperliquidDetail(request.address, offset, limit),
   };
 }
 
@@ -882,7 +703,7 @@ function withoutTrading(result: HoverCardResult): HoverCardResult {
     tradingWallets: _tradingWallets,
     ...rest
   } = result;
-  return { ...rest, hyperliquid: null, polymarket: null };
+  return { ...rest, hyperliquid: null };
 }
 
 function withoutSocialFollowers(result: HoverCardResult): HoverCardResult {
@@ -1000,13 +821,7 @@ export async function applyHoverCardMock(
         config,
         applyFomoMock(
           config,
-          applyPolymarketMock(
-            config,
-            applyHyperliquidMock(
-              config,
-              applyFollowersMock(config, applyTotalsMock(config, result)),
-            ),
-          ),
+          applyHyperliquidMock(config, applyFollowersMock(config, applyTotalsMock(config, result))),
         ),
       ),
     ),
@@ -1031,9 +846,8 @@ export async function applyBadgesPlatformMock(
   await ready;
   const config = mockConfig();
   const hl = config.hoverCardHyperliquid;
-  const pm = config.hoverCardPolymarket;
   const fomo = config.hoverCardFomo;
-  if (hl === 'off' && pm === 'off' && fomo === 'off') return items;
+  if (hl === 'off' && fomo === 'off') return items;
 
   const next = { ...items };
   for (const id of requestedIds) {
@@ -1041,16 +855,12 @@ export async function applyBadgesPlatformMock(
     const real = next[id] ?? null;
     const base: BadgeItem = real ?? {
       smartFollowers: HL_SMART_FOLLOWERS,
-      platforms: { hl: false, pm: false },
+      platforms: { hl: false },
     };
     const marks = { ...base.platforms };
     if (hl === 'force' || (hl === 'fill' && !real?.platforms.hl)) {
       marks.hl = true;
       marks.hlPositions = HL_POSITIONS_TOTAL;
-    }
-    if (pm === 'force' || (pm === 'fill' && !real?.platforms.pm)) {
-      marks.pm = true;
-      marks.pmPositions = PM_POSITIONS_TOTAL;
     }
     if (fomo === 'force' || (fomo === 'fill' && !real?.platforms.fomo)) {
       marks.fomo = true;

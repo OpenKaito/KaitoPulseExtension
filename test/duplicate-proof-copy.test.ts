@@ -25,13 +25,13 @@ const { errorDescription, errorHeadline } = await import('../src/verify/controll
 
 test('an account already in the Kaito list points at its row, not at a retry', () => {
   assert.equal(errorHeadline('duplicate_proof'), 'Already in your list');
-  const description = errorDescription('duplicate_proof', 'Polymarket', 'duplicate_proof');
+  const description = errorDescription('duplicate_proof', 'Axis', 'duplicate_proof');
   assert.match(description, /already in your Kaito list/);
   assert.match(description, /Re-verify it from its row/);
-  assert.match(description, /Polymarket/);
+  assert.match(description, /Axis/);
 });
 
 test('a replayed proof keeps its own wording', () => {
-  const description = errorDescription('duplicate_proof', 'Polymarket', 'duplicate_taskid');
+  const description = errorDescription('duplicate_proof', 'Axis', 'duplicate_taskid');
   assert.match(description, /already submitted/);
 });

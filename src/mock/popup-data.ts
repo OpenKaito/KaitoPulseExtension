@@ -239,32 +239,6 @@ const HL_THIRD: IncludedAccount = {
   nativeAmount: null,
 };
 
-const POLYMARKET_ACCOUNT_ADDRESS = evmAddress('polymarket', 0);
-
-const POLYMARKET_ACCOUNT: IncludedAccount = {
-  platform: 'polymarket',
-  displayName: 'Polymarket',
-  brandColor: '#89a2ff',
-  accountId: POLYMARKET_ACCOUNT_ADDRESS,
-
-  accountLabel: elidedAddress(POLYMARKET_ACCOUNT_ADDRESS),
-  profile: {
-    name: 'Marlowe',
-    avatarUrl: avatar(210),
-    joined: 'Joined jan 2021',
-    bio: 'Experimental tip response b0t. Min refundable tip is a 0.26.',
-  },
-  valueLabel: 'Positions Value',
-  value: 56212.29,
-  pnl: 14023.09,
-  pnlLabel: 'All-Time P&L',
-  perpOnly: false,
-  includedInTotal: true,
-  timestampLabel: 'Updated 2h ago',
-  nativeAmount: null,
-  publicOnX: true,
-};
-
 const FOMO_ACCOUNT_ADDRESS = solAddress('fomo', 0);
 
 const FOMO_ACCOUNT: IncludedAccount = {
@@ -333,7 +307,6 @@ const INCLUDED_ACCOUNTS: IncludedAccount[] = [
   HL_MAIN,
   HL_SECOND,
   HL_THIRD,
-  POLYMARKET_ACCOUNT,
   FOMO_ACCOUNT,
   ...PUMPFUN_ACCOUNTS,
 ];
@@ -352,20 +325,6 @@ const FIXTURE_PLATFORM_GROUPS: PlatformGroup[] = [
     perpOnly: true,
     timestampLabel: 'Updated 2h ago',
     publicCount: 2,
-  },
-  {
-    platform: 'polymarket',
-    displayName: 'Polymarket',
-    brandColor: '#89a2ff',
-    accounts: [POLYMARKET_ACCOUNT],
-    accountCount: 1,
-    value: 56212.29,
-    pnl: 14023.09,
-    valueLabel: 'Positions Value',
-    pnlLabel: 'All-Time P&L',
-    perpOnly: false,
-    timestampLabel: 'Updated 2h ago',
-    publicCount: 1,
   },
   {
     platform: 'fomo',
@@ -653,7 +612,7 @@ type ActivityFixture = {
   handle: string;
   hue: number;
   minutesAgo: number;
-  platform: 'hyperliquid' | 'polymarket';
+  platform: 'hyperliquid';
   side: 'buy' | 'sell';
   market: ActivityFeedItem['market'];
   quantity: number;
@@ -693,21 +652,6 @@ const ACTIVITY_FIXTURES: ActivityFixture[][] = [
       notional: 24_700,
     },
     {
-      handle: 'fx_oddsmaker',
-      hue: 280,
-      minutesAgo: 130,
-      platform: 'polymarket',
-      side: 'buy',
-      market: {
-        id: '1001',
-        label: 'Will the Fed cut rates in December?',
-        icon: '',
-        outcome: 'Yes',
-      },
-      quantity: 4_200,
-      notional: 1_890,
-    },
-    {
       handle: 'fx_alexonchain',
       hue: 200,
       minutesAgo: 190,
@@ -716,16 +660,6 @@ const ACTIVITY_FIXTURES: ActivityFixture[][] = [
       market: { id: 'SOL', label: 'SOL', icon: '' },
       quantity: 89.85,
       notional: 9_900,
-    },
-    {
-      handle: 'fx_degenpm',
-      hue: 330,
-      minutesAgo: 260,
-      platform: 'polymarket',
-      side: 'sell',
-      market: { id: '1002', label: 'LoL Worlds: Gen.G vs T1', icon: '', outcome: 'Gen.G' },
-      quantity: 900,
-      notional: 540,
     },
     {
       handle: 'fx_basisdesk',
@@ -750,16 +684,6 @@ const ACTIVITY_FIXTURES: ActivityFixture[][] = [
   ],
   [
     {
-      handle: 'fx_oddsmaker',
-      hue: 280,
-      minutesAgo: 1_500,
-      platform: 'polymarket',
-      side: 'buy',
-      market: { id: '1003', label: 'Bitcoin Up or Down - 15m', icon: '', outcome: 'Up' },
-      quantity: 300,
-      notional: 156,
-    },
-    {
       handle: 'fx_alexonchain',
       hue: 200,
       minutesAgo: 1_620,
@@ -778,16 +702,6 @@ const ACTIVITY_FIXTURES: ActivityFixture[][] = [
       market: { id: 'HYPE', label: 'HYPE', icon: '' },
       quantity: 825.14,
       notional: 69_500,
-    },
-    {
-      handle: 'fx_degenpm',
-      hue: 330,
-      minutesAgo: 4_300,
-      platform: 'polymarket',
-      side: 'buy',
-      market: { id: '1004', label: '1004', icon: '', outcome: 'No' },
-      quantity: 1_000,
-      notional: 410,
     },
   ],
 ];

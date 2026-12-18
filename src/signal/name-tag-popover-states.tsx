@@ -53,7 +53,7 @@ function SkeletonChartCard(): JSX.Element {
   );
 }
 
-function SkeletonStatCard(props: { variant: 'polymarket' | 'fomo' | 'pumpfun' }): JSX.Element {
+function SkeletonStatCard(props: { variant: 'fomo' | 'pumpfun' }): JSX.Element {
   return (
     <StickyShadowCard class={`signal-popover__card signal-popover__card--${props.variant}`}>
       <div class="signal-popover__card-top">
@@ -85,21 +85,13 @@ function SkeletonStatCard(props: { variant: 'polymarket' | 'fomo' | 'pumpfun' })
   );
 }
 
-const LEGACY_SKELETONS: ReadonlySet<SignalProtocol> = new Set([
-  'hyperliquid',
-  'polymarket',
-  'fomo',
-  'pumpfun',
-]);
+const LEGACY_SKELETONS: ReadonlySet<SignalProtocol> = new Set(['hyperliquid', 'fomo', 'pumpfun']);
 
 export function PopoverSkeleton(props: { platforms: Accessor<SignalProtocol[]> }): JSX.Element {
   return (
     <div class="signal-popover__skeleton" aria-hidden="true">
       <Show when={props.platforms().includes('hyperliquid')}>
         <SkeletonChartCard />
-      </Show>
-      <Show when={props.platforms().includes('polymarket')}>
-        <SkeletonStatCard variant="polymarket" />
       </Show>
       <Show when={props.platforms().includes('fomo')}>
         <SkeletonStatCard variant="fomo" />

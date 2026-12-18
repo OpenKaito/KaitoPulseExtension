@@ -313,7 +313,10 @@ export const api = {
   },
 
   getActivityFeed(sessionToken: string, before?: string): Promise<ActivityFeedPage> {
-    const qs = new URLSearchParams({ limit: String(ACTIVITY_FEED_PAGE_SIZE) });
+    const qs = new URLSearchParams({
+      limit: String(ACTIVITY_FEED_PAGE_SIZE),
+      platform: 'hyperliquid',
+    });
     if (before) qs.set('before', before);
     return request<ActivityFeedPage>(`/api/v1/extension/activity-feed?${qs.toString()}`, {
       sessionToken,

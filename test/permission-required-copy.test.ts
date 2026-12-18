@@ -25,9 +25,9 @@ const { errorDescription, errorHeadline, resultKindForError } = await import('..
 
 test('a missing site permission names the fix instead of asking to log in', () => {
   assert.equal(errorHeadline('permission_required'), 'Site access required');
-  const description = errorDescription('permission_required', 'Polymarket');
+  const description = errorDescription('permission_required', 'Axis');
   assert.match(description, /Allow/);
-  assert.match(description, /Polymarket/);
+  assert.match(description, /Axis/);
   assert.doesNotMatch(description, /logged in/);
   assert.equal(resultKindForError('permission_required'), 'failed');
 });

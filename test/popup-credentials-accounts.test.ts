@@ -24,7 +24,7 @@ const { withTradingSummary } = await import('../src/popup/data/from-trading-summ
 const { EMPTY_DATA } = await import('../src/popup/data/empty.ts');
 
 type Summary = NonNullable<Parameters<typeof withTradingSummary>[1]>;
-type Referral = NonNullable<Parameters<typeof withTradingSummary>[3]>;
+type Referral = NonNullable<Parameters<typeof withTradingSummary>[2]>;
 type Account = Summary['accounts'][number];
 type Subtotal = NonNullable<Summary['platforms']>[number];
 
@@ -72,7 +72,7 @@ const referral = (rows: Partial<Referral['accounts'][number]>[]): Referral => ({
 });
 
 const included = (accounts: Account[], rows?: Referral) =>
-  withTradingSummary(EMPTY_DATA, summary(accounts), undefined, rows).includedAccounts;
+  withTradingSummary(EMPTY_DATA, summary(accounts), rows).includedAccounts;
 
 test('referral rows join their account regardless of address case', () => {
   const [row] = included(
@@ -86,13 +86,47 @@ test('referral rows join their account regardless of address case', () => {
 });
 
 test('a referral platform without referral data offers to verify it; others do not', () => {
-  const [polymarket, pumpfun] = included(
-    [account({ platform: 'polymarket', accountId: '0xpm' }), account({ platform: 'pumpfun', accountId: 'So1' })],
+  const [lighter, pumpfun] = included(
+    [account({ platform: 'lighter', accountId: '0xlt' }), account({ platform: 'pumpfun', accountId: 'So1' })],
     referral([]),
   );
-  assert.equal(polymarket.referral, undefined);
-  assert.equal(polymarket.referralVerifiable, true);
+  assert.equal(lighter.referral, undefined);
+  assert.equal(lighter.referralVerifiable, true);
   assert.equal(pumpfun.referralVerifiable, undefined);
+});
+
+test('accounts on a prediction-market platform are not listed; other categories are', () => {
+  const response = summary([
+    account({ platform: 'hyperliquid', accountId: '0xa1' }),
+    account({ platform: 'polymarket', accountId: '0xpm' }),
+    account({ platform: 'ibkr', accountId: 'U123' }),
+  ]);
+  const subtotals = [
+    { platform: 'hyperliquid', category: 'perps' },
+    { platform: 'polymarket', category: 'prediction' },
+    { platform: 'ibkr', category: 'brokerage' },
+  ] as Subtotal[];
+  const data = withTradingSummary(EMPTY_DATA, { ...response, platforms: subtotals });
+  assert.deepEqual(
+    data.includedAccounts.map((row) => row.platform),
+    ['hyperliquid', 'ibkr'],
+  );
+  assert.deepEqual(
+    data.platformGroups.map((group) => group.platform),
+    ['hyperliquid', 'ibkr'],
+  );  assert.equal(data.profile.accountSize, null);
+  assert.equal(data.profile.allTimePnlUsd, null);
+  assert.equal(data.tradingCoverage, null);
+});
+
+test('without a served prediction account the header figures are kept', () => {
+  const response = summary([account({ platform: 'hyperliquid', accountId: '0xa1' })]);
+  const data = withTradingSummary(EMPTY_DATA, {
+    ...response,
+    platforms: [{ platform: 'hyperliquid', category: 'perps' }] as Subtotal[],
+    allTimePnl: { value: 7, coveredAccounts: 1, totalAccounts: 1, fxApproximate: false },
+  } as Summary);
+  assert.equal(data.profile.allTimePnlUsd, 7);
 });
 
 test('nothing referral-related renders before the referral summary arrives', () => {
@@ -127,7 +161,7 @@ test('points and tier come from the account, whatever its Points switch', () => 
 });
 
 const groups = (accounts: Account[], rows?: Referral) =>
-  withTradingSummary(EMPTY_DATA, summary(accounts), undefined, rows).platformGroups;
+  withTradingSummary(EMPTY_DATA, summary(accounts), rows).platformGroups;
 
 test('a platform card sums its public accounts\' referral and shows the verify link only when none has any', () => {
   const [hl] = groups(
@@ -153,9 +187,9 @@ test('a platform card sums its public accounts\' referral and shows the verify l
   assert.deepEqual(hl.referral, { users: 79, volume: 1_200_000 });
   assert.equal(hl.referralVerifiable, undefined);
 
-  const [pm] = groups([account({ platform: 'polymarket', accountId: '0xpm' })], referral([]));
-  assert.equal(pm.referral, undefined);
-  assert.equal(pm.referralVerifiable, true);
+  const [lt] = groups([account({ platform: 'lighter', accountId: '0xlt' })], referral([]));
+  assert.equal(lt.referral, undefined);
+  assert.equal(lt.referralVerifiable, true);
 });
 
 test('a platform card sums points; the tier is the highest by points rate', () => {

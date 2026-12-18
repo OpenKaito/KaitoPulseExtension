@@ -69,7 +69,7 @@ const Figure: Component<{
 
 const AccountRow: Component<{ account: IncludedAccount }> = (props) => {
   const [revealed, setRevealed] = createSignal(false);
-  const label = () => props.account.profile?.name ?? props.account.accountLabel;
+  const label = () => props.account.accountLabel;
 
   const canReveal = () => props.account.accountId !== label();
   const revealLabel = () =>

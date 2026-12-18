@@ -68,15 +68,8 @@ test('the 256-char fallback keeps the diagnostics prefix and cuts the error inst
   assert.equal(joinForFallback('p'.repeat(300), message, 256), 'p'.repeat(256));
 });
 
-test('a signed-out Polymarket, Variational or Lighter page is recognised before Primus gives up', async () => {
+test('a signed-out Variational or Lighter page is recognised before Primus gives up', async () => {
   const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
-  assert.equal(
-    signedOutBeforeProof('polymarket_wallet', [
-      { label: 'referral-partner', outcomes: ['401', '401'] },
-      { label: 'referral-codes', outcomes: ['401', '401'] },
-    ], undefined),
-    'third_party_login_required',
-  );
   assert.equal(
     signedOutBeforeProof('variational_portfolio', [
       { label: 'rewards/vip', outcomes: ['403', '403', '403'] },
@@ -109,18 +102,18 @@ test('any success, a single failing target, a lone failure, or another verifier 
   );
   assert.equal(
     signedOutBeforeProof(
-      'polymarket_wallet',
-      [{ label: 'referral-partner', outcomes: ['401', '401', '401'] }],
+      'variational_portfolio',
+      [{ label: 'rewards/vip', outcomes: ['401', '401', '401'] }],
       undefined,
     ),
     undefined,
   );
   assert.equal(
     signedOutBeforeProof(
-      'polymarket_wallet',
+      'variational_portfolio',
       [
-        { label: 'referral-partner', outcomes: ['401', '401'] },
-        { label: 'referral-codes', outcomes: ['401'] },
+        { label: 'rewards/vip', outcomes: ['401', '401'] },
+        { label: 'points/history', outcomes: ['401'] },
       ],
       undefined,
     ),
@@ -128,12 +121,12 @@ test('any success, a single failing target, a lone failure, or another verifier 
   );
   assert.equal(
     signedOutBeforeProof(
-      'polymarket_wallet',
+      'variational_portfolio',
       [
-        { label: 'referral-partner', outcomes: ['401', '401'] },
-        { label: 'referral-codes', outcomes: ['401', '401'] },
+        { label: 'rewards/vip', outcomes: ['401', '401'] },
+        { label: 'points/history', outcomes: ['401', '401'] },
       ],
-      { targets: { 'https://gamma-api.polymarket.com/referral-codes': { outcome: 'ok', at: 5 } } },
+      { targets: { 'https://omni.variational.io/api/points/history': { outcome: 'ok', at: 5 } } },
     ),
     undefined,
   );
@@ -158,10 +151,10 @@ test('mixed failures are not taken as signed out, and Lighter needs only failed 
   const { signedOutBeforeProof } = await import('../src/shared/capture-trace.ts');
   assert.equal(
     signedOutBeforeProof(
-      'polymarket_wallet',
+      'variational_portfolio',
       [
-        { label: 'referral-partner', outcomes: ['401', '401'] },
-        { label: 'referral-codes', outcomes: ['500', '500'] },
+        { label: 'rewards/vip', outcomes: ['401', '401'] },
+        { label: 'points/history', outcomes: ['500', '500'] },
       ],
       undefined,
     ),

@@ -9,10 +9,7 @@ import type {
   HyperliquidAccount,
   HyperliquidSummary,
   PerpPosition,
-  PolymarketAccount,
-  PredictionMarket,
   PlatformMetrics,
-  PredictionSummary,
   SignalProtocol,
   SignalProfileSnapshot,
   TokenPosition,
@@ -29,7 +26,6 @@ import {
   createAccountPositions,
   createWalletDetail,
   withHyperliquidDetail,
-  withPolymarketDetail,
   withPumpfunDetail,
   type WalletDetailStatus,
 } from './wallet-detail-view';
@@ -37,12 +33,9 @@ import {
   ACCOUNT_VALUE_LABEL,
   COLLAPSE_LABEL,
   GROUP_ACCOUNT_VALUE_LABEL,
-  GROUP_POSITIONS_VALUE_LABEL,
   GROUP_PROFIT_LOSS_ALL_TIME_LABEL,
   GROUP_UPNL_LABEL,
   POINTS_LABEL,
-  POSITIONS_VALUE_LABEL,
-  PREDICTIONS_LABEL,
   PROFIT_LOSS_ALL_TIME_LABEL,
   REFERRED_TRADERS_STAT_LABEL,
   REFERRED_VOLUME_LABEL,
@@ -501,16 +494,6 @@ export function accountPlatformChips(accounts: PlatformAccountChip[]): AccountCh
   return accounts.map((a) => ({ label: a.label, hasPositions: a.hasPositions }));
 }
 
-export function polymarketChips(accounts: PolymarketAccount[]): AccountChip[] {
-  return accounts.map((a) => ({
-    label: a.name,
-    avatarUrl: a.avatarUrl,
-
-    hasPositions: a.hasPositions,
-    profileUrl: a.profileHandle == null ? undefined : polymarketProfileUrl(a.profileHandle),
-  }));
-}
-
 const MARKET_SKELETON_ROWS = 4;
 const PERP_SKELETON_ROWS = 5;
 
@@ -760,136 +743,6 @@ export function HyperliquidCard(props: {
               skeleton="hyperliquid-popover"
             >
               <PositionsTable positions={shown().positions} />
-            </WalletDetailBody>
-          </>
-        )}
-      </Show>
-      <Show when={single() && account()}>
-        {(shown) => (
-          <PositionsFooter
-            total={shown().positionsTotal}
-            expanded={props.expanded}
-            onToggle={props.onToggle}
-          />
-        )}
-      </Show>
-    </StickyShadowCard>
-  );
-}
-
-export function polymarketProfileUrl(name: string): string | undefined {
-  return name ? `https://polymarket.com/@${encodeURIComponent(name)}` : undefined;
-}
-
-export function PolymarketCard(props: {
-  data: PredictionSummary;
-  expanded: boolean;
-  period: string;
-  selected: number;
-  onSelect: (index: number) => void;
-  onToggle: () => void;
-  onSelectPeriod: (period: string) => void;
-  metrics?: PlatformMetrics;
-}): JSX.Element {
-  const selectedChip = (): PolymarketAccount | undefined =>
-    props.data.accounts[Math.min(props.selected, props.data.accounts.length - 1)];
-
-  const single = (): boolean => !props.data.aggregate && props.data.accounts.length === 1;
-
-  const detail = createWalletDetail('polymarket', () =>
-    props.expanded ? (selectedChip()?.address ?? null) : null,
-  );
-  const account = (): PolymarketAccount | undefined => {
-    const chip = selectedChip();
-    return chip && withPolymarketDetail(chip, detail());
-  };
-
-  const accountUrl = () => {
-    const shown = account();
-    return shown?.profileHandle == null ? undefined : polymarketProfileUrl(shown.profileHandle);
-  };
-  return (
-    <StickyShadowCard class="signal-popover__card signal-popover__card--polymarket">
-      <div class="signal-popover__card-top">
-        <CardHeadLink href={accountUrl()}>
-          <div class="signal-popover__addr-row">
-            <span class="signal-popover__addr">{props.data.heading}</span>
-          </div>
-          {protocolChip('polymarket')}
-        </CardHeadLink>
-        <Show
-          when={hasChartPoints(props.data.charts)}
-          fallback={
-            <div class="signal-popover__statrow">
-              <Metric
-                label={props.data.aggregate ? GROUP_POSITIONS_VALUE_LABEL : POSITIONS_VALUE_LABEL}
-                value={props.data.positionsValue}
-              />
-              <Metric
-                label={PROFIT_LOSS_ALL_TIME_LABEL}
-                value={props.data.profitLoss}
-                modifier={props.data.profitLossNegative ? 'loss' : 'gain'}
-              />
-              <Metric label={PREDICTIONS_LABEL} value={props.data.predictions} />
-            </div>
-          }
-        >
-          <div class="signal-popover__summary">
-            <div class="signal-popover__metrics">
-              <Metric
-                label={props.data.aggregate ? GROUP_POSITIONS_VALUE_LABEL : POSITIONS_VALUE_LABEL}
-                value={props.data.positionsValue}
-              />
-              <Metric label={PREDICTIONS_LABEL} value={props.data.predictions} />
-            </div>
-            <ChartGroup
-              charts={props.data.charts}
-              selected={servedPeriod(props.data.charts, props.period)}
-              card="polymarket"
-              wide
-              pnlLabel={PROFIT_LOSS_ALL_TIME_LABEL}
-              pnlValue={props.data.profitLoss}
-              pnlValueModifier={props.data.profitLossNegative ? 'loss' : 'gain'}
-              onSelectPeriod={props.onSelectPeriod}
-            />
-          </div>
-        </Show>
-      </div>
-      <PlatformMetricsRow metrics={props.metrics} />
-      <Show when={!single() && props.data.accounts.length > 0}>
-        <AccountChipRow
-          chips={polymarketChips(props.data.accounts)}
-          selected={props.selected}
-          expanded={props.expanded}
-          onSelect={props.onSelect}
-          onToggle={props.onToggle}
-          avatarFallback
-        />
-      </Show>
-      <Show when={props.expanded && account()}>
-        {(shown) => (
-          <>
-            <Show when={!single()}>
-              <div class="signal-popover__statrow">
-                <Metric label={POSITIONS_VALUE_LABEL} value={shown().positionsValue} />
-                <Metric
-                  label={PROFIT_LOSS_ALL_TIME_LABEL}
-                  value={shown().profitLoss}
-                  modifier={shown().profitLossNegative ? 'loss' : 'gain'}
-                />
-                <Metric label={PREDICTIONS_LABEL} value={shown().predictions} />
-              </div>
-            </Show>
-            <Show when={!walletDetailEmpty(detail().status, shown().hasDetail)}>
-              <div class="signal-popover__divider-h" />
-            </Show>
-            <WalletDetailBody
-              status={detail().status}
-              hasDetail={shown().hasDetail}
-              rows={shown().markets.length}
-              skeleton="polymarket-popover"
-            >
-              <OutcomeMarketList markets={shown().markets} />
             </WalletDetailBody>
           </>
         )}
@@ -1180,7 +1033,7 @@ export function TokenPlatformCard(props: {
               status={detail().status}
               hasDetail={hasDetail()}
               rows={shown().tokens.length}
-              skeleton="polymarket-popover"
+              skeleton="token-popover"
             >
               <TokenPositionList tokens={shown().tokens} />
             </WalletDetailBody>
@@ -1201,27 +1054,6 @@ export function TokenPlatformCard(props: {
   );
 }
 
-function MarketNameCell(props: { market: PredictionMarket; iconSize?: number }): JSX.Element {
-  return (
-    <>
-      <MarketIcon url={props.market.iconUrl} size={props.iconSize} />
-      <div class="signal-popover__market-info">
-        <div class="signal-popover__market-title">{props.market.title}</div>
-        <div class="signal-popover__pmoutcome">
-          <span
-            class={`signal-popover__pmpill signal-popover__pmpill--${props.market.outcomeYes ? 'yes' : 'no'}`}
-          >
-            {props.market.outcome}
-          </span>
-          <Show when={props.market.shares}>
-            <span class="signal-popover__pmshares">{props.market.shares}</span>
-          </Show>
-        </div>
-      </div>
-    </>
-  );
-}
-
 function MarketValueCell(props: { value: string; children: JSX.Element }): JSX.Element {
   return (
     <div class="signal-popover__market-valcell">
@@ -1235,12 +1067,12 @@ type MarketVariant = 'table' | 'list';
 
 const MARKET_HEADROW_CLASS: Record<MarketVariant, string> = {
   table: 'signal-popover__market-headrow',
-  list: 'signal-popover__pmlist-head',
+  list: 'signal-popover__tokenlist-head',
 };
 
 const MARKET_WRAP_CLASS: Record<MarketVariant, string> = {
   table: 'signal-popover__market',
-  list: 'signal-popover__pmlist',
+  list: 'signal-popover__tokenlist',
 };
 
 function MarketHeadRow(props: { variant: MarketVariant }): JSX.Element {
@@ -1260,9 +1092,9 @@ function MarketSkeletonRow(props: { altRow: boolean }): JSX.Element {
       <div class="signal-popover__market-icon signal-popover__sk" />
       <div class="signal-popover__market-info">
         <div class="signal-popover__sk signal-popover__sk--mkt-title" />
-        <div class="signal-popover__pmoutcome">
-          <div class="signal-popover__sk signal-popover__sk--mkt-pill" />
-          <div class="signal-popover__sk signal-popover__sk--mkt-shares" />
+        <div class="signal-popover__tokenmeta">
+          <div class="signal-popover__sk signal-popover__sk--mkt-tag" />
+          <div class="signal-popover__sk signal-popover__sk--mkt-supply" />
         </div>
       </div>
       <div class="signal-popover__market-valcell">
@@ -1343,18 +1175,18 @@ function PerpSkeleton(props: { variant: PerpVariant; rows?: number }): JSX.Eleme
 }
 
 export type WalletDetailSkeletonVariant =
-  | 'polymarket-popover'
-  | 'polymarket-profile'
+  | 'token-popover'
+  | 'token-profile'
   | 'hyperliquid-popover'
   | 'hyperliquid-profile';
 
 function WalletDetailSkeleton(props: { variant: WalletDetailSkeletonVariant }): JSX.Element {
   return (
     <Switch>
-      <Match when={props.variant === 'polymarket-popover'}>
+      <Match when={props.variant === 'token-popover'}>
         <MarketSkeleton variant="list" />
       </Match>
-      <Match when={props.variant === 'polymarket-profile'}>
+      <Match when={props.variant === 'token-profile'}>
         <MarketSkeleton variant="table" />
       </Match>
       <Match when={props.variant === 'hyperliquid-popover'}>
@@ -1364,54 +1196,6 @@ function WalletDetailSkeleton(props: { variant: WalletDetailSkeletonVariant }): 
         <PerpSkeleton variant="profile" />
       </Match>
     </Switch>
-  );
-}
-
-export function MarketTable(props: { markets: PredictionMarket[] }): JSX.Element {
-  return (
-    <div class="signal-popover__market">
-      <MarketHeadRow variant="table" />
-      <For each={props.markets}>
-        {(m, i) => (
-          <div
-            class={`signal-popover__market-cell${i() % 2 === 1 ? ' signal-popover__market-cell--alt' : ''}`}
-          >
-            <MarketNameCell market={m} iconSize={24} />
-            <MarketValueCell value={m.value}>
-              <div
-                class={`signal-popover__market-change signal-popover__num ${upDownClass(m.changeNegative)}`}
-              >
-                {m.change}
-              </div>
-            </MarketValueCell>
-          </div>
-        )}
-      </For>
-    </div>
-  );
-}
-
-export function OutcomeMarketList(props: { markets: PredictionMarket[] }): JSX.Element {
-  return (
-    <div class="signal-popover__pmlist">
-      <MarketHeadRow variant="list" />
-      <For each={props.markets}>
-        {(m, i) => (
-          <div
-            class={`signal-popover__market-cell${i() % 2 === 1 ? ' signal-popover__market-cell--alt' : ''}`}
-          >
-            <MarketNameCell market={m} iconSize={24} />
-            <MarketValueCell value={m.value}>
-              <div
-                class={`signal-popover__market-change signal-popover__num ${upDownClass(m.changeNegative)}`}
-              >
-                {m.change}
-              </div>
-            </MarketValueCell>
-          </div>
-        )}
-      </For>
-    </div>
   );
 }
 
@@ -1426,8 +1210,8 @@ function TokenChangeLine(props: { pct: string; negative: boolean }): JSX.Element
 
 export function TokenPositionList(props: { tokens: TokenPosition[] }): JSX.Element {
   return (
-    <div class="signal-popover__pmlist">
-      <div class="signal-popover__pmlist-head">
+    <div class="signal-popover__tokenlist">
+      <div class="signal-popover__tokenlist-head">
         <div class="signal-popover__market-head signal-popover__market-head--left">Token</div>
         <div class="signal-popover__market-head signal-popover__market-head--right">Position</div>
       </div>
@@ -1437,7 +1221,7 @@ export function TokenPositionList(props: { tokens: TokenPosition[] }): JSX.Eleme
             <MarketIcon url={t.iconUrl} size={24} />
             <div class="signal-popover__market-info">
               <div class="signal-popover__market-title">{t.symbol}</div>
-              <span class="signal-popover__pmshares">{t.supply}</span>
+              <span class="signal-popover__tokensupply">{t.supply}</span>
             </div>
             <MarketValueCell value={t.value}>
               <Show when={t.changePct !== ''}>

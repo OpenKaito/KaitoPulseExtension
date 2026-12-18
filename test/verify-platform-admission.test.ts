@@ -35,7 +35,6 @@ test('the Hyperliquid referral verifier is admitted; Lighter and Variational ref
 
 test("existing platforms keep today's behaviour exactly", () => {
   const verifiers: ExtensionVerifier[] = [
-    verifier({ id: 'polymarket_wallet', platform: 'polymarket' }),
     verifier({ id: 'fomo_ownership', platform: 'fomo' }),
     verifier({ id: 'pumpfun_account', platform: 'pumpfun' }),
     verifier({ id: 'x_analytics_overview', platform: 'x' }),
@@ -50,9 +49,22 @@ test("existing platforms keep today's behaviour exactly", () => {
     );
   }
   assert.equal(tasks.find((t) => t.id === 'x_analytics_overview')?.category, 'social');
-  for (const id of ['polymarket_wallet', 'fomo_ownership', 'pumpfun_account', 'axis_account']) {
+  for (const id of ['fomo_ownership', 'pumpfun_account', 'axis_account']) {
     assert.equal(tasks.find((t) => t.id === id)?.category, 'trading', `${id} stays in Trading`);
   }
+});
+
+test('a prediction-market verifier from the backend is not admitted', () => {
+  const tasks = buildTasks(
+    [
+      verifier({ id: 'polymarket_wallet', platform: 'polymarket' }),
+      verifier({ id: 'polymarket_referral', platform: 'polymarket' }),
+    ],
+    {},
+    NOW,
+  );
+  assert.deepEqual(tasks.filter((t) => t.meta.platform === 'polymarket'), []);
+  assert.equal(tasks.some((t) => t.id.startsWith('polymarket')), false);
 });
 
 test('the perp platforms render no static placeholder card', () => {
@@ -94,3 +106,4 @@ test('admission never widens beyond the allowlist', () => {
   );
   assert.equal(tasks.filter((t) => t.meta.platform === 'coinbase').length, 0);
 });
+

@@ -37,7 +37,6 @@ const ROWS: Row[] = [
     },
   },
   simpleRow('Show Hyperliquid Data', 'protocol.hyperliquid'),
-  simpleRow('Show Polymarket Data', 'protocol.polymarket'),
   simpleRow('Show User Name History', 'profile.usernameHistory'),
   simpleRow('Show Profile Data', 'profile.userInfo'),
 ];

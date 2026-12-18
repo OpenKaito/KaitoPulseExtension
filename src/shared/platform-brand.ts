@@ -3,7 +3,6 @@ import { PLATFORM_CATALOG } from '@/verify/catalog';
 
 const BRAND_COLORS: Record<string, string> = {
   hyperliquid: '#96fce4',
-  polymarket: '#89a2ff',
   pumpfun: '#86efac',
   binance: '#f3ba2f',
   variational: '#5b9ef5',

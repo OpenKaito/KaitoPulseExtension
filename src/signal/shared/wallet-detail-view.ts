@@ -1,34 +1,21 @@
 import { createResource, type Accessor } from 'solid-js';
-import {
-  isHyperliquidWalletSummary,
-  type LighterWalletSummary,
-  type PolymarketWalletSummary,
-} from '@/shared/wallet-detail';
+import { isHyperliquidWalletSummary, type LighterWalletSummary } from '@/shared/wallet-detail';
 import { tokenRow } from '../social-card-map';
 import type {
   AccountPlatformSummary,
   HyperliquidAccount,
   PlatformAccountChip,
-  PolymarketAccount,
   TokenAccount,
   TokenPosition,
 } from '../types';
 import { getWalletDetail, type WalletDetailPlatform } from '../wallet-detail-store';
-import {
-  count,
-  lighterPositionRow,
-  perpPositionRow,
-  predictionMarketRow,
-  usd,
-  usdSigned,
-} from './format';
+import { lighterPositionRow, perpPositionRow, usd, usdSigned } from './format';
 
 export type WalletDetailStatus = 'idle' | 'loading' | 'ready' | 'withheld' | 'unavailable';
 
 export type WalletDetailView = {
   status: WalletDetailStatus;
   positions: ReturnType<typeof perpPositionRow>[];
-  markets: ReturnType<typeof predictionMarketRow>[];
   tokens: TokenPosition[];
   summary:
     | {
@@ -38,13 +25,6 @@ export type WalletDetailView = {
         upnlNegative: boolean;
         profitLoss: string;
         profitLossNegative: boolean;
-      }
-    | {
-        platform: 'polymarket';
-        positionsValue: string;
-        profitLoss: string;
-        profitLossNegative: boolean;
-        predictions: string;
       }
     | {
         platform: 'pumpfun';
@@ -65,7 +45,6 @@ export type WalletDetailView = {
 const IDLE: WalletDetailView = {
   status: 'idle',
   positions: [],
-  markets: [],
   tokens: [],
   summary: null,
   positionsTotal: null,
@@ -84,7 +63,7 @@ export function createWalletDetail(
       return entry.state === 'unresolved' ? IDLE : { ...IDLE, status: 'unavailable' };
     if (value.status !== 'ok') return { ...IDLE, status: value.status };
 
-    const { summary, positions, markets, holdings, lighterPositions, total } = value.data;
+    const { summary, positions, holdings, lighterPositions, total } = value.data;
     if (platform === 'lighter') {
       const s = summary as LighterWalletSummary;
       return {
@@ -118,7 +97,6 @@ export function createWalletDetail(
     return {
       status: 'ready',
       positions: positions.map(perpPositionRow),
-      markets: markets.map(predictionMarketRow),
       tokens: [],
       summary: isHyperliquidWalletSummary(summary)
         ? {
@@ -129,13 +107,7 @@ export function createWalletDetail(
             profitLoss: usd(summary.pnlAllTime),
             profitLossNegative: summary.pnlAllTime < 0,
           }
-        : {
-            platform: 'polymarket',
-            positionsValue: usd((summary as PolymarketWalletSummary).positionsValue),
-            profitLoss: usd((summary as PolymarketWalletSummary).pnlAllTime),
-            profitLossNegative: (summary as PolymarketWalletSummary).pnlAllTime < 0,
-            predictions: count((summary as PolymarketWalletSummary).predictions),
-          },
+        : null,
       positionsTotal: total,
     };
   };
@@ -184,22 +156,6 @@ export function withHyperliquidDetail(
     profitLossNegative: view.summary.profitLossNegative,
     positionsTotal: view.positionsTotal ?? account.positionsTotal,
     positions: view.positions,
-  };
-}
-
-export function withPolymarketDetail(
-  account: PolymarketAccount,
-  view: WalletDetailView,
-): PolymarketAccount {
-  if (view.summary?.platform !== 'polymarket') return account;
-  return {
-    ...account,
-    positionsValue: view.summary.positionsValue,
-    profitLoss: view.summary.profitLoss,
-    profitLossNegative: view.summary.profitLossNegative,
-    predictions: view.summary.predictions,
-    positionsTotal: view.positionsTotal ?? account.positionsTotal,
-    markets: view.markets,
   };
 }
 

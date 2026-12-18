@@ -13,7 +13,6 @@ import {
 test('registry order is the profile tab order', () => {
   assert.deepEqual(SIGNAL_PROTOCOLS, [
     'hyperliquid',
-    'polymarket',
     'fomo',
     'pumpfun',
     'binance',
@@ -33,9 +32,9 @@ test('boundPlatforms keeps registry order and drops missing platforms', () => {
 });
 
 test('four or fewer platforms stay flat (design 2026-09-30)', () => {
-  assert.deepEqual(popoverLayout(['hyperliquid', 'polymarket', 'binance', 'okx']), {
+  assert.deepEqual(popoverLayout(['hyperliquid', 'fomo', 'binance', 'okx']), {
     kind: 'flat',
-    platforms: ['hyperliquid', 'polymarket', 'binance', 'okx'],
+    platforms: ['hyperliquid', 'fomo', 'binance', 'okx'],
   });
 });
 
@@ -55,12 +54,12 @@ test('a served category overrides the local map; unknown ones fall back', () => 
   assert.equal(platformCategory('lighter', 'cex'), 'cex');
   assert.equal(platformCategory('lighter', 'brokerage'), 'perps');
   assert.equal(platformCategory('fomo', undefined), 'memecoin');
-  const layout = popoverLayout(['hyperliquid', 'polymarket', 'fomo', 'lighter', 'pumpfun'], {
+  const layout = popoverLayout(['hyperliquid', 'binance', 'fomo', 'lighter', 'pumpfun'], {
     lighter: 'cex',
   });
   assert.deepEqual(
     layout.kind === 'tabs' ? layout.tabs.map((t) => t.category) : [],
-    ['perps', 'cex', 'prediction', 'memecoin'],
+    ['perps', 'cex', 'memecoin'],
   );
 });
 
@@ -71,8 +70,9 @@ test('snapshot sources: served source wins, otherwise the registry default', () 
   assert.equal(isSnapshotPlatform('okx', 'crawler'), false);
 });
 
-test('isSignalProtocol accepts the nine platforms only', () => {
+test('isSignalProtocol accepts the eight platforms only', () => {
   assert.ok(isSignalProtocol('bybit'));
+  assert.ok(!isSignalProtocol('polymarket'));
   assert.ok(!isSignalProtocol('kraken'));
   assert.ok(!isSignalProtocol('toString'));
 });
@@ -80,8 +80,8 @@ test('isSignalProtocol accepts the nine platforms only', () => {
 test('profile tabs: X first, then bound platforms in the fixed order', async () => {
   const { profileTabs } = await import('../src/signal/platforms.ts');
   assert.deepEqual(
-    profileTabs({ lighter: {}, okx: {}, polymarket: {}, fomo: undefined, hyperliquid: {} }),
-    ['x', 'hyperliquid', 'polymarket', 'okx', 'lighter'],
+    profileTabs({ lighter: {}, okx: {}, pumpfun: {}, fomo: undefined, hyperliquid: {} }),
+    ['x', 'hyperliquid', 'pumpfun', 'okx', 'lighter'],
   );
   assert.deepEqual(profileTabs({}), ['x']);
 });
@@ -95,9 +95,9 @@ test('perps tab lists Hyperliquid, Lighter, Variational — the design order, no
 test('a platform with only referral or points public still gets its block and tab', async () => {
   const data = {
     hyperliquid: { heading: '1 Hyperliquid Account' },
-    platformMetrics: { variational: { points: '12,940' }, polymarket: { referredTraders: '0' } },
+    platformMetrics: { variational: { points: '12,940' }, lighter: { referredTraders: '0' } },
   };
-  assert.deepEqual(boundPlatforms(data), ['hyperliquid', 'polymarket', 'variational']);
+  assert.deepEqual(boundPlatforms(data), ['hyperliquid', 'variational', 'lighter']);
   const { profileTabs } = await import('../src/signal/platforms.ts');
-  assert.deepEqual(profileTabs(data), ['x', 'hyperliquid', 'polymarket', 'variational']);
+  assert.deepEqual(profileTabs(data), ['x', 'hyperliquid', 'variational', 'lighter']);
 });

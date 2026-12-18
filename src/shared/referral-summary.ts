@@ -24,7 +24,6 @@ export type ReferralSummaryResponse = {
 
 export const REFERRAL_PROGRAM_PLATFORMS: ReadonlySet<string> = new Set([
   'hyperliquid',
-  'polymarket',
   'variational',
   'lighter',
 ]);

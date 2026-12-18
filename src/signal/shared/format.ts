@@ -3,9 +3,8 @@ import type {
   HyperliquidMarginMode,
   HyperliquidPosition,
   LighterWirePosition,
-  PolymarketMarket,
 } from '@/shared/social-card';
-import type { ChartPoint, PerpPosition, PredictionMarket } from '../types';
+import type { ChartPoint, PerpPosition } from '../types';
 import { hyperliquidCoinIconUrl } from './links';
 
 export const NO_TOTAL = '-';
@@ -25,8 +24,6 @@ export const usd = (n: number | null | undefined, decimals = 2): string =>
 export const usdSigned = (n: number | null | undefined, decimals = 2): string =>
   isFiniteNumber(n) ? `${n < 0 ? '-' : '+'}$${abs(n, decimals)}` : NO_TOTAL;
 
-export const pctSigned = (n: number): string => `${n < 0 ? '-' : '+'}${Math.abs(n).toFixed(2)}`;
-
 export const count = (n: number | null | undefined): string =>
   isFiniteNumber(n) ? n.toLocaleString('en-US') : NO_TOTAL;
 
@@ -35,25 +32,11 @@ export const countOrDash = count;
 export const points = (n: number): string =>
   n.toLocaleString('en-US', { maximumFractionDigits: Math.abs(n) < 10 ? 2 : 0 });
 
-export const cents = (n: number): string => `${(n * 100).toFixed(1)}¢`;
-
-export const shares = (n: number | undefined): string =>
-  typeof n === 'number' && Number.isFinite(n)
-    ? `${n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} shares`
-    : '';
-
 export const compact = (n: number): string =>
   n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 export const truncateAddress = (addr: string): string =>
   addr.length <= 11 ? addr : `${addr.slice(0, 6)}…${addr.slice(-4)}`;
-
-export function formatJoined(raw?: string): string | null {
-  if (!raw) return null;
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-}
 
 export function dataAsOfLabel(raw: string | number | null | undefined): string | undefined {
   if (raw == null || raw === '') return undefined;
@@ -185,21 +168,6 @@ export function attestedPositionRow(p: AttestedWirePosition): PerpPosition {
 
 export const tierLabel = (tier: { name: string; pointsRate: number }): string =>
   `${tier.name} · ${Number(tier.pointsRate.toFixed(3))}× points`;
-
-export function predictionMarketRow(m: PolymarketMarket): PredictionMarket {
-  return {
-    title: m.market,
-    outcome: `${m.outcome} ${cents(m.avg)}`,
-    outcomeYes: m.outcome.trim().toLowerCase() === 'yes',
-    avg: cents(m.avg),
-    current: cents(m.current),
-    shares: shares(m.size),
-    value: usd(m.value),
-    change: `${usdSigned(m.pnl)} (${pctSigned(m.pnlPct)}%)`,
-    changeNegative: m.pnl < 0,
-    iconUrl: m.icon,
-  };
-}
 
 export function chartPoints(
   points: Array<{ t: number; v: number }> | undefined,

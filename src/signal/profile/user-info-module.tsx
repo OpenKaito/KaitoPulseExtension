@@ -19,7 +19,6 @@ import type {
   HyperliquidSummary,
   PopoverTotals,
   PlatformMetrics,
-  PredictionSummary,
   SmartFollowerStat,
   TopSmartFollower,
   UserInfoData,
@@ -49,9 +48,6 @@ import {
   hyperliquidChips,
   HyperliquidPositionsTable,
   StackedPositionsTable,
-  MarketTable,
-  polymarketChips,
-  polymarketProfileUrl,
   TokenPositionList,
 } from '../shared/cards';
 import { tokenPlatformChips } from '../social-card-map';
@@ -59,7 +55,6 @@ import {
   createAccountPositions,
   createWalletDetail,
   withHyperliquidDetail,
-  withPolymarketDetail,
   withPumpfunDetail,
 } from '../shared/wallet-detail-view';
 import { hyperliquidAddressUrl } from '../shared/links';
@@ -72,8 +67,6 @@ import {
   GROUP_PROFIT_LOSS_ALL_TIME_LABEL,
   GROUP_UPNL_LABEL,
   POINTS_LABEL,
-  POSITIONS_VALUE_LABEL,
-  PREDICTIONS_LABEL,
   PROFIT_LOSS_ALL_TIME_LABEL,
   TOTAL_ACCOUNT_VALUE_LABEL,
   TOTAL_ALL_TIME_PNL_LABEL,
@@ -786,126 +779,6 @@ function HyperliquidCompact(props: {
   );
 }
 
-function PolymarketCompact(props: {
-  data: PredictionSummary;
-  expanded: boolean;
-  period: string;
-  selected: number;
-  onSelect: (index: number) => void;
-  onToggle: () => void;
-  onClose: () => void;
-  onSelectPeriod: (period: string) => void;
-  metrics?: PlatformMetrics;
-}): JSX.Element {
-  const selectedChip = () =>
-    props.data.accounts[Math.min(props.selected, props.data.accounts.length - 1)];
-
-  const single = (): boolean => !props.data.aggregate && props.data.accounts.length === 1;
-
-  const detail = createWalletDetail('polymarket', () =>
-    props.expanded ? (selectedChip()?.address ?? null) : null,
-  );
-  const account = () => {
-    const chip = selectedChip();
-    return chip && withPolymarketDetail(chip, detail());
-  };
-  const accountUrl = () => {
-    const handle = account()?.profileHandle;
-    return handle == null ? undefined : polymarketProfileUrl(handle);
-  };
-  return (
-    <div class="signal-uinfo__cardwrap">
-      <div
-        class="signal-uinfo__card"
-        classList={{ 'signal-uinfo__card--chart': hasChartPoints(props.data.charts) }}
-      >
-        <Show
-          when={hasChartPoints(props.data.charts)}
-          fallback={
-            <div class="signal-uinfo__metrics-row signal-uinfo__metrics-row--wide">
-              <Stat label={POSITIONS_VALUE_LABEL} value={props.data.positionsValue} />
-              <Stat
-                label={PROFIT_LOSS_ALL_TIME_LABEL}
-                value={props.data.profitLoss}
-                modifier={props.data.profitLossNegative ? 'loss' : 'gain'}
-              />
-              <Stat label={PREDICTIONS_LABEL} value={props.data.predictions} />
-            </div>
-          }
-        >
-          <div class="signal-uinfo__cardtop">
-            <div class="signal-uinfo__left">
-              <div class="signal-uinfo__metrics-row signal-uinfo__metrics-row--stacked">
-                <Stat label={POSITIONS_VALUE_LABEL} value={props.data.positionsValue} />
-                <Stat label={PREDICTIONS_LABEL} value={props.data.predictions} />
-              </div>
-            </div>
-            <div class="signal-uinfo__right">
-              <ChartGroup
-                charts={props.data.charts}
-                selected={servedPeriod(props.data.charts, props.period)}
-                card="polymarket"
-                wide
-                pnlLabel={PROFIT_LOSS_ALL_TIME_LABEL}
-                pnlValue={props.data.profitLoss}
-                pnlValueModifier={props.data.profitLossNegative ? 'loss' : 'gain'}
-                chartTone={props.data.profitLossNegative ? 'loss' : 'gain'}
-                onSelectPeriod={props.onSelectPeriod}
-              />
-            </div>
-          </div>
-        </Show>
-        <ProfileMetricsRow metrics={props.metrics} />
-        <Show when={props.data.accounts.length > 0}>
-          <AccountChipRow
-            chips={polymarketChips(props.data.accounts)}
-            selected={props.selected}
-            expanded={props.expanded}
-            onSelect={props.onSelect}
-            onToggle={props.onToggle}
-            toggleStyle="details"
-            avatarFallback
-          />
-        </Show>
-      </div>
-      <PositionsPanel
-        open={props.expanded && account() != null}
-        title={positionsPanelTitle(
-          !single(),
-          account()?.name,
-          PROTOCOL_LABEL.polymarket,
-          account()?.positionsTotal ?? 0,
-        )}
-        titleAsHeading={!single()}
-        platformUrl={accountUrl()}
-        onClose={props.onClose}
-        top={
-          <Show when={!single()}>
-            <div class="signal-uinfo__metrics-row signal-uinfo__metrics-row--wide">
-              <Stat label={POSITIONS_VALUE_LABEL} value={account()?.positionsValue ?? NO_TOTAL} />
-              <Stat
-                label={PROFIT_LOSS_ALL_TIME_LABEL}
-                value={account()?.profitLoss ?? NO_TOTAL}
-                modifier={account()?.profitLossNegative ? 'loss' : 'gain'}
-              />
-              <Stat label={PREDICTIONS_LABEL} value={account()?.predictions ?? NO_TOTAL} />
-            </div>
-          </Show>
-        }
-      >
-        <WalletDetailBody
-          status={detail().status}
-          hasDetail={account()?.hasDetail === true}
-          rows={account()?.markets.length ?? 0}
-          skeleton="polymarket-profile"
-        >
-          <MarketTable markets={account()?.markets ?? []} />
-        </WalletDetailBody>
-      </PositionsPanel>
-    </div>
-  );
-}
-
 function TokenPlatformCompact(props: {
   data: TokenPlatformSummary;
   expanded: boolean;
@@ -985,7 +858,7 @@ function TokenPlatformCompact(props: {
           status={detail().status}
           hasDetail={hasDetail()}
           rows={account()?.tokens.length ?? 0}
-          skeleton="polymarket-profile"
+          skeleton="token-profile"
         >
           <TokenPositionList tokens={account()?.tokens ?? []} />
         </WalletDetailBody>
@@ -1187,21 +1060,6 @@ function UserInfoModule(props: { data: UserInfoData }): JSX.Element {
                 onToggle={toggleExpanded}
                 onClose={() => setExpanded(false)}
                 onSelectPeriod={(p) => selectPeriod('hyperliquid', p)}
-              />
-            )}
-          </Match>
-          <Match keyed when={activeTab() === 'polymarket' && props.data.polymarket}>
-            {(pm) => (
-              <PolymarketCompact
-                data={pm}
-                metrics={props.data.platformMetrics?.polymarket}
-                expanded={expanded()}
-                period={period('polymarket')}
-                selected={selected().polymarket ?? 0}
-                onSelect={(i) => selectAccount('polymarket', i)}
-                onToggle={toggleExpanded}
-                onClose={() => setExpanded(false)}
-                onSelectPeriod={(p) => selectPeriod('polymarket', p)}
               />
             )}
           </Match>

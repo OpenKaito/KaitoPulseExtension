@@ -142,12 +142,6 @@
   height: 14px;
   border-radius: 2px;
 }
-
-.signal-uinfo--dark .signal-popover__pmpill--yes,
-.signal-uinfo--dark .signal-popover__pmpill--no {
-  background: transparent;
-}
-
 .signal-uinfo__tab-tick {
   position: absolute;
   left: 50%;

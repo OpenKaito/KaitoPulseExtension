@@ -33,21 +33,17 @@ test('a wallet address keeps its usual shortening', () => {
 
 const { accountLabel } = await import('../src/popup/data/from-trading-summary.ts');
 
-test('Polymarket and FOMO rows are named by their served display name', () => {
+test('FOMO rows are named by their served display name', () => {
   assert.equal(
     accountLabel({ platform: 'fomo', accountId: '00000000-0000-4000-8000-0000000000f0', displayName: 'Bramblegoat' }),
     'Bramblegoat',
-  );
-  assert.equal(
-    accountLabel({ platform: 'polymarket', accountId: '0x2222222222222222222222222222222222222222', displayName: 'Marlowe' }),
-    'Marlowe',
   );
 });
 
 test('a blank name falls back to the id, and wallet platforms keep the address', () => {
   assert.equal(
-    accountLabel({ platform: 'polymarket', accountId: '0x2222222222222222222222222222222222222222', displayName: '  ' }),
-    '0x2222…2222',
+    accountLabel({ platform: 'fomo', accountId: '00000000-0000-4000-8000-0000000000f0', displayName: '  ' }),
+    accountLabelFor('fomo', '00000000-0000-4000-8000-0000000000f0'),
   );
   assert.equal(
     accountLabel({ platform: 'pumpfun', accountId: 'FxPump1111111111111111111111111111111111111', displayName: 'degen' }),
@@ -58,8 +54,8 @@ test('a blank name falls back to the id, and wallet platforms keep the address',
 const { buildPlatformCluster } = await import('../src/shared/platform-cluster.ts');
 
 test('four platforms show as marks; a fifth collapses them into a count', () => {
-  assert.equal(buildPlatformCluster(['hyperliquid', 'polymarket', 'fomo', 'pumpfun']).collapsed, false);
-  const five = buildPlatformCluster(['hyperliquid', 'polymarket', 'fomo', 'pumpfun', 'variational', 'variational']);
+  assert.equal(buildPlatformCluster(['hyperliquid', 'lighter', 'fomo', 'pumpfun']).collapsed, false);
+  const five = buildPlatformCluster(['hyperliquid', 'lighter', 'fomo', 'pumpfun', 'variational', 'variational']);
   assert.equal(five.collapsed, true);
   assert.equal(five.icons.length, 5);
 });

@@ -18,16 +18,6 @@ export interface SidebarRow {
   subject: string;
 }
 
-const UP_OUTCOMES = new Set(['yes', 'up', 'over', 'long']);
-const DOWN_OUTCOMES = new Set(['no', 'down', 'under', 'short']);
-
-export function outcomeTone(outcome: string | undefined): TagTone {
-  const key = outcome?.trim().toLowerCase() ?? '';
-  if (UP_OUTCOMES.has(key)) return 'up';
-  if (DOWN_OUTCOMES.has(key)) return 'down';
-  return 'neutral';
-}
-
 export function directionTone(direction: string | undefined): TagTone {
   const key = direction?.trim().toLowerCase() ?? '';
   if (key === 'bullish') return 'up';
@@ -85,16 +75,6 @@ function toRow(item: ActivityFeedItem): SidebarRow {
     eventTime: item.eventTime,
     notional: toNumber(item.notional),
   };
-  if (item.platform === 'polymarket') {
-    const outcome = item.market.outcome?.trim();
-    const label = item.market.label.trim();
-    return {
-      ...base,
-      tag: outcome ? `${verb} ${outcome}` : verb,
-      tone: outcomeTone(outcome),
-      subject: !label || label === item.market.id ? 'a Polymarket market' : `“${label}”`,
-    };
-  }
   const parts = [item.market.label || item.market.id, formatApproxUsd(toNumber(item.notional))];
   if (isHyperliquidSpot(item.market.id)) parts.push('Spot');
   parts.push(formatSignedUsd(item.trade?.realizedPnlUsd));
@@ -107,7 +87,7 @@ function toRow(item: ActivityFeedItem): SidebarRow {
 }
 
 export function toSidebarRows(items: readonly ActivityFeedItem[]): SidebarRow[] {
-  return items.map(toRow);
+  return items.filter((item) => item.platform === 'hyperliquid').map(toRow);
 }
 
 export function formatShortAgo(iso: string, now = Date.now()): string {
@@ -216,7 +196,8 @@ function timeOf(iso: string): number {
 }
 
 function edgeOf<T>(stream: FeedStream<T> | null, time: (item: T) => string): number {
-  if (!stream?.nextBefore || stream.items.length === 0) return Number.NEGATIVE_INFINITY;
+  if (!stream?.nextBefore) return Number.NEGATIVE_INFINITY;
+  if (stream.items.length === 0) return Number.POSITIVE_INFINITY;
   return timeOf(time(stream.items[stream.items.length - 1]));
 }
 

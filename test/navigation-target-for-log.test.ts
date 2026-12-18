@@ -26,8 +26,8 @@ test('only known route words and the guide path survive; every other segment is 
     'https://id.example/callback/:x',
   );
   assert.equal(
-    navigationTargetForLog('https://polymarket.com/portfolio/0xabc', 'https://polymarket.com/portfolio'),
-    'https://polymarket.com/portfolio/:x',
+    navigationTargetForLog('https://hub.axisrobotics.ai/portfolio/0xabc', 'https://hub.axisrobotics.ai/portfolio'),
+    'https://hub.axisrobotics.ai/portfolio/:x',
   );
   assert.equal(
     navigationTargetForLog('https://www.binance.com/en/my/wallet/account/futures', 'https://www.binance.com/en/my/wallet/account/futures'),
@@ -87,7 +87,7 @@ test('X feature paths under /i/ keep their lowercase words; handles and ids stay
   );
   assert.equal(navigationTargetForLog('https://x.com/i/web/status/1849000000000000000'), 'https://x.com/i/web/status/:x');
   assert.equal(navigationTargetForLog('https://x.com/someone/status/1849'), 'https://x.com/:x/status/:x');
-  assert.equal(navigationTargetForLog('https://polymarket.com/i/abc/def'), 'https://polymarket.com/i/:x/:x');
+  assert.equal(navigationTargetForLog('https://hub.axisrobotics.ai/i/abc/def'), 'https://hub.axisrobotics.ai/i/:x/:x');
 });
 
 test('long snake_case error codes survive redaction; opaque tokens do not', () => {

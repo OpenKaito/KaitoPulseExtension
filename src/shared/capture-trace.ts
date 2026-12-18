@@ -181,11 +181,7 @@ export function refineTargetDataMissing(
   return undefined;
 }
 
-const SIGNED_OUT_FAST_FAIL_VERIFIERS = new Set([
-  'polymarket_wallet',
-  'variational_portfolio',
-  'lighter_wallet',
-]);
+const SIGNED_OUT_FAST_FAIL_VERIFIERS = new Set(['variational_portfolio', 'lighter_wallet']);
 const MIN_FAILURES_PER_TARGET = 2;
 const MIN_FAILING_TARGETS = 2;
 const NO_ACCOUNT_OUTCOMES = new Set(['400', 'ERR_FAILED', 'http400', 'replay_failed']);

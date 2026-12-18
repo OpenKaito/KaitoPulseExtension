@@ -13,7 +13,6 @@ const TAB_TEARDOWN_BUDGET_MS = 2_000;
 const SCRIPT_IDS = [
   'kaito-proof-arming',
   'kaito-axis-prefetch',
-  'kaito-polymarket-prefetch',
   'kaito-pumpfun-prefetch',
   'kaito-fomo-prefetch',
   'kaito-lighter-prefetch',
@@ -52,13 +51,6 @@ function mainWorldScriptFor(hostname: string): MainWorldScript | undefined {
       return {
         id: 'kaito-axis-prefetch',
         js: ['axis-verify-prefetch.js'],
-        runAt: 'document_idle',
-        world: 'MAIN',
-      };
-    case 'polymarket.com':
-      return {
-        id: 'kaito-polymarket-prefetch',
-        js: ['polymarket-verify-prefetch.js'],
         runAt: 'document_idle',
         world: 'MAIN',
       };

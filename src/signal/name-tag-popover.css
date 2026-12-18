@@ -193,15 +193,6 @@
     rgb(255 255 255 / 0%) 56px
   );
 }
-
-.signal-popover__card--polymarket .signal-popover__card-top {
-  background-image: linear-gradient(
-    to bottom,
-    rgb(47 92 255 / 20%) 19px,
-    rgb(255 255 255 / 0%) 65px
-  );
-}
-
 .signal-popover__card--fomo .signal-popover__card-top {
   background-image: linear-gradient(
     to bottom,
@@ -213,11 +204,6 @@
 .signal-popover--dark .signal-popover__card--hyperliquid .signal-popover__card-top {
   background-image: linear-gradient(to bottom, rgb(150 252 228 / 15%) 4px, rgb(17 17 17 / 0%) 56px);
 }
-
-.signal-popover--dark .signal-popover__card--polymarket .signal-popover__card-top {
-  background-image: linear-gradient(to bottom, rgb(47 92 255 / 15%) 19px, rgb(17 17 17 / 0%) 65px);
-}
-
 .signal-popover__card--pumpfun .signal-popover__card-top {
   background-image: linear-gradient(
     to bottom,
@@ -885,33 +871,6 @@
   line-height: 1;
   color: var(--sg-text-secondary, #8f959e);
 }
-
-.signal-popover__card--polymarket .signal-popover__profile {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.signal-popover__card--polymarket .signal-popover__profile-text,
-.signal-popover__card--polymarket .signal-popover__profile-namerow {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.signal-popover__card--polymarket .signal-popover__profile-name {
-  flex: 1 1 0;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-
-  line-height: 1.2;
-}
-
-.signal-popover__card--polymarket .signal-popover__profile-meta {
-  flex: none;
-  white-space: nowrap;
-}
-
 .signal-popover__statrow {
   display: flex;
   width: 100%;
@@ -991,7 +950,7 @@
 }
 
 .signal-popover__market-headrow,
-.signal-popover__pmlist-head {
+.signal-popover__tokenlist-head {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -1086,10 +1045,6 @@
 .signal-popover__market .signal-popover__market-value {
   font-weight: 600;
 }
-.signal-popover__market .signal-popover__pmpill {
-  font-weight: 600;
-}
-
 .signal-popover__token-change {
   display: flex;
   align-items: center;
@@ -1206,70 +1161,40 @@
   background: linear-gradient(150deg, #34fcdd 0%, #4ef0e2 45%, #71c9ee 100%);
 }
 
-.signal-popover__pmlist {
+.signal-popover__tokenlist {
   display: flex;
   flex-direction: column;
   width: 100%;
   padding-bottom: 8px;
 }
 
-.signal-popover__pmlist-head {
+.signal-popover__tokenlist-head {
   display: flex;
   align-items: center;
   width: 100%;
 }
 
-.signal-popover__pmlist-head > .signal-popover__market-head--left {
+.signal-popover__tokenlist-head > .signal-popover__market-head--left {
   flex: 1 1 0;
 }
 
-.signal-popover__pmlist-head > .signal-popover__market-head--right {
+.signal-popover__tokenlist-head > .signal-popover__market-head--right {
   flex: none;
 }
 
-.signal-popover__pmoutcome {
+.signal-popover__tokenmeta {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.signal-popover__pmpill {
-  padding: 3px 6px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.signal-popover__pmpill--yes {
-  background: #e7f5ed;
-  color: #42c772;
-}
-
-.signal-popover__pmpill--no {
-  background: #f9e8e8;
-  color: #c61d1d;
-}
-
-.signal-popover--dark .signal-popover__pmpill--yes,
-.signal-uinfo--dark .signal-popover__pmpill.signal-popover__pmpill--yes {
-  background: rgba(66, 199, 114, 0.1);
-}
-
-.signal-popover--dark .signal-popover__pmpill--no,
-.signal-uinfo--dark .signal-popover__pmpill.signal-popover__pmpill--no {
-  background: rgba(198, 29, 29, 0.2);
-}
-
-.signal-popover__pmshares {
+.signal-popover__tokensupply {
   font-size: 10px;
   font-weight: 500;
   color: var(--sg-text-secondary, #8f959e);
   white-space: nowrap;
 }
-
-.signal-popover__pmlist .signal-popover__market-valcell {
+.signal-popover__tokenlist .signal-popover__market-valcell {
   height: auto;
   padding-right: 0;
   padding-top: 0;
@@ -1363,12 +1288,12 @@
 .signal-popover__market-cell--alt .signal-popover__sk--mkt-title {
   width: 64%;
 }
-.signal-popover__sk--mkt-pill {
+.signal-popover__sk--mkt-tag {
   width: 58px;
   height: 18px;
   border-radius: 6px;
 }
-.signal-popover__sk--mkt-shares {
+.signal-popover__sk--mkt-supply {
   width: 62px;
   height: 12px;
 }

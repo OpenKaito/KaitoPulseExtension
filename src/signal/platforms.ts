@@ -1,6 +1,6 @@
 import type { SignalProtocol } from './types';
 
-export type PlatformCategory = 'perps' | 'cex' | 'prediction' | 'memecoin';
+export type PlatformCategory = 'perps' | 'cex' | 'memecoin';
 
 export interface SignalPlatformMeta {
   label: string;
@@ -12,7 +12,6 @@ export interface SignalPlatformMeta {
 
 export const SIGNAL_PLATFORMS: Record<SignalProtocol, SignalPlatformMeta> = {
   hyperliquid: { label: 'Hyperliquid', category: 'perps', snapshot: false },
-  polymarket: { label: 'Polymarket', category: 'prediction', snapshot: false },
   fomo: { label: 'Fomo', category: 'memecoin', snapshot: false },
   pumpfun: { label: 'Pump.fun', category: 'memecoin', snapshot: false },
   binance: { label: 'Binance', category: 'cex', snapshot: true },
@@ -27,7 +26,6 @@ export const SIGNAL_PROTOCOLS = Object.keys(SIGNAL_PLATFORMS) as SignalProtocol[
 export const PLATFORM_CATEGORIES: ReadonlyArray<{ key: PlatformCategory; label: string }> = [
   { key: 'perps', label: 'Perps' },
   { key: 'cex', label: 'CEX' },
-  { key: 'prediction', label: 'DEX' },
   { key: 'memecoin', label: 'Memecoin' },
 ];
 
@@ -38,7 +36,6 @@ const CATEGORY_MEMBER_ORDER: SignalProtocol[] = [
   'binance',
   'okx',
   'bybit',
-  'polymarket',
   'fomo',
   'pumpfun',
 ];

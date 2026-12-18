@@ -19,7 +19,7 @@ function withoutWarnings<T>(fn: () => T): T {
 
 test('the API subdomains the templates capture are covered', () => {
   for (const url of [
-    'https://gamma-api.polymarket.com/positions',
+    'https://omni.variational.io/api/points/history',
     'https://mainnet.zklighter.elliot.ai/api/v1/account',
   ]) {
     assert.equal(checkProofTargetUrl(url), url, `${url} must be a declared proof target`);
@@ -33,7 +33,8 @@ test('a guide URL that is not a proof target is rejected', () => {
 });
 
 test('non-https and undeclared hosts are rejected', () => {
-  assert.equal(withoutWarnings(() => checkProofTargetUrl('http://polymarket.com/portfolio')), null);
+  assert.equal(withoutWarnings(() => checkProofTargetUrl('http://omni.variational.io/portfolio')), null);
+  assert.equal(withoutWarnings(() => checkProofTargetUrl('https://polymarket.com/portfolio')), null);
   assert.equal(withoutWarnings(() => checkProofTargetUrl('https://example.com/')), null);
   for (const url of ['https://www.binance.com/en/my/dashboard', 'https://pump.fun/profile', 'https://fomo.family/']) {
     assert.equal(withoutWarnings(() => checkProofTargetUrl(url)), null, `${url} is not launched`);
@@ -44,7 +45,6 @@ test('the optional host patterns still match the release manifest gate', () => {
   // Pinned at scripts/verify-release-manifest.mjs — a new PROOF_TARGETS entry
   // must be added there in the same change, or the release build fails.
   assert.deepEqual(new Set(optionalProofTargetPatterns()), new Set([
-    'https://*.polymarket.com/*',
     'https://hub.axisrobotics.ai/*',
     'https://omni.variational.io/*',
     'https://app.lighter.xyz/*',

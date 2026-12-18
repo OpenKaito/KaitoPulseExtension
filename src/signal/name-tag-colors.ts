@@ -32,10 +32,6 @@ const COMBINED_PALETTES: ProtocolTheme = {
     light: { bg: '#c2fff5', text: '#0f1419' },
     dark: { bg: '#05241d', text: '#8bd6c5', iconBorder: '#20675c' },
   },
-  polymarket: {
-    light: { bg: '#c0ceff', text: '#0f1419' },
-    dark: { bg: '#152354', text: '#8da7ff' },
-  },
   fomo: {
     light: { bg: '#dfdcf7', text: '#0f1419' },
     dark: { bg: '#1c1846', text: '#aca4ee', iconBorder: '#3d3775' },
@@ -55,10 +51,6 @@ const SINGLE_PALETTES: ProtocolTheme = {
       iconBorder: '#20675c',
       iconShadow: '2px 0 4px #0c211c',
     },
-  },
-  polymarket: {
-    light: { bg: '#c0ceff', text: '#0f1419' },
-    dark: { bg: '#101d4c', text: '#8da7ff' },
   },
   fomo: {
     light: { bg: '#d4d0f4', text: '#0f1419', iconShadow: '2px 0 4px rgba(0, 0, 0, 0.12)' },

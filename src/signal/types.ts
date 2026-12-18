@@ -12,7 +12,6 @@ export interface AvatarSignalProfile {
 
 export type SignalProtocol =
   | 'hyperliquid'
-  | 'polymarket'
   | 'fomo'
   | 'pumpfun'
   | 'binance'
@@ -23,7 +22,7 @@ export type SignalProtocol =
 
 export type TokenProtocol = Extract<SignalProtocol, 'fomo' | 'pumpfun'>;
 
-export type AccountProtocol = Exclude<SignalProtocol, 'hyperliquid' | 'polymarket' | TokenProtocol>;
+export type AccountProtocol = Exclude<SignalProtocol, 'hyperliquid' | TokenProtocol>;
 
 export interface NameTagEntry {
   protocol: SignalProtocol;
@@ -123,51 +122,6 @@ export interface HyperliquidSummary {
   positionsTotal: number;
 }
 
-export interface PredictionMarket {
-  title: string;
-
-  outcome: string;
-
-  outcomeYes: boolean;
-  avg: string;
-  current: string;
-
-  shares: string;
-  value: string;
-
-  change: string;
-  changeNegative: boolean;
-
-  iconUrl?: string;
-}
-
-export interface PolymarketAccount {
-  name: string;
-
-  address: string | null;
-
-  profileHandle: string | null;
-
-  anonymous: boolean;
-  hasDetail: boolean;
-  hasPositions: boolean;
-
-  avatarUrl?: string;
-  meta: string;
-  bio: string;
-  positionsValue: string;
-  profitLoss: string;
-  profitLossNegative: boolean;
-
-  predictions: string;
-
-  charts: Record<string, ChartPoint[]>;
-
-  positionsTotal: number;
-
-  markets: PredictionMarket[];
-}
-
 export interface TokenPosition {
   symbol: string;
   iconUrl?: string;
@@ -231,24 +185,6 @@ export interface TokenPlatformSummary {
   positionsFooter: PositionsFooterCopy;
 }
 
-export interface PredictionSummary {
-  heading: string;
-
-  aggregate: boolean;
-
-  accounts: PolymarketAccount[];
-
-  accountCount: number;
-
-  positionsValue: string;
-  profitLoss: string;
-  profitLossNegative: boolean;
-  predictions: string;
-
-  charts: Record<string, ChartPoint[]>;
-
-  positionsTotal: number;
-}
 export interface PlatformAccountChip {
   label: string;
 
@@ -349,7 +285,6 @@ export interface SignalPopoverData {
 
   bio?: string;
   hyperliquid?: HyperliquidSummary;
-  polymarket?: PredictionSummary;
 
   fomo?: TokenPlatformSummary;
   pumpfun?: TokenPlatformSummary;

@@ -15,11 +15,9 @@ const verifier = (over: Partial<ExtensionVerifier> & { id: string; platform: str
 const categoryOf = (id: string, verifiers: ExtensionVerifier[]): string | undefined =>
   buildTasks(verifiers, {}, NOW).find((t) => t.id === id)?.category;
 
-test('the trading card carries the referral verification: no separate Polymarket, Variational or Lighter referral card', () => {
+test('the trading card carries the referral verification: no separate Variational or Lighter referral card', () => {
   const tasks = buildTasks(
     [
-      verifier({ id: 'polymarket_wallet', platform: 'polymarket' }),
-      verifier({ id: 'polymarket_referral', platform: 'polymarket', category: 'referral' }),
       verifier({ id: 'variational_portfolio', platform: 'variational', category: 'portfolio' }),
       verifier({ id: 'variational_referral', platform: 'variational', category: 'referral' }),
       verifier({ id: 'lighter_wallet', platform: 'lighter', category: 'wallet_ownership' }),
@@ -34,15 +32,15 @@ test('the trading card carries the referral verification: no separate Polymarket
       .filter((t) => t.verifier)
       .map((t) => t.id)
       .sort(),
-    ['lighter_wallet', 'polymarket_wallet', 'variational_portfolio'],
+    ['lighter_wallet', 'variational_portfolio'],
   );
   assert.deepEqual(tasksInCategory(tasks, 'referral'), []);
 });
 
 test('an explicit non-referral category also overrides the platform default', () => {
   assert.equal(
-    categoryOf('polymarket_social', [
-      verifier({ id: 'polymarket_social', platform: 'polymarket', category: 'social' }),
+    categoryOf('pumpfun_social', [
+      verifier({ id: 'pumpfun_social', platform: 'pumpfun', category: 'social' }),
     ]),
     'social',
   );
@@ -60,7 +58,7 @@ test('an absent category falls back to the platform catalog category', () => {
     'social',
   );
   assert.equal(
-    categoryOf('polymarket_wallet', [verifier({ id: 'polymarket_wallet', platform: 'polymarket' })]),
+    categoryOf('pumpfun_account', [verifier({ id: 'pumpfun_account', platform: 'pumpfun' })]),
     'trading',
   );
 });
@@ -86,8 +84,8 @@ test('an unrecognised wire category does not move a card', () => {
     'social',
   );
   assert.equal(
-    categoryOf('polymarket_wallet', [
-      verifier({ id: 'polymarket_wallet', platform: 'polymarket', category: 'portfolio' }),
+    categoryOf('pumpfun_account', [
+      verifier({ id: 'pumpfun_account', platform: 'pumpfun', category: 'portfolio' }),
     ]),
     'trading',
   );
@@ -99,7 +97,7 @@ test('placeholder tasks carry a category too', () => {
   for (const task of tasks) {
     assert.ok(task.category, `${task.id} must resolve a category`);
   }
-  assert.equal(tasks.find((t) => t.id === 'platform:polymarket')?.category, 'trading');
+  assert.equal(tasks.find((t) => t.id === 'platform:pumpfun')?.category, 'trading');
 });
 
 test('the tab strip gains Referral without reordering the rest', () => {
@@ -118,7 +116,6 @@ test("the All tab keeps a task whose category has no tab", () => {
 test('each trading card\'s consent names the referral data it now carries', () => {
   const tasks = buildTasks(
     [
-      verifier({ id: 'polymarket_wallet', platform: 'polymarket', category: 'wallet_ownership' }),
       verifier({ id: 'variational_portfolio', platform: 'variational', category: 'portfolio' }),
       verifier({ id: 'lighter_wallet', platform: 'lighter', category: 'wallet_ownership' }),
     ],
@@ -127,7 +124,6 @@ test('each trading card\'s consent names the referral data it now carries', () =
   );
   const verifies = (id: string) => String(tasks.find((t) => t.id === id)?.meta.detail.verifies);
 
-  assert.match(verifies('polymarket_wallet'), /^Proxy wallet ownership · referral signups/);
   assert.match(verifies('variational_portfolio'), /^Account value .*referred users .*referred trading volume .*points$/);
   assert.match(verifies('lighter_wallet'), /^Wallet address · referred users .*read afterwards from Lighter$/);
 });

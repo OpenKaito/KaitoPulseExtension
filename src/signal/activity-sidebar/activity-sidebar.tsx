@@ -1,4 +1,14 @@
-import { For, Match, Show, Switch, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+  type JSX,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 import type { ActivityFeedItem, ActivityFeedPost } from '@/shared/activity-feed';
 import { platformMarkSrc } from '@/shared/platform-brand';
@@ -39,6 +49,7 @@ type FeedState =
     };
 
 const LOAD_MORE_THRESHOLD_PX = 120;
+const MAX_EMPTY_ADVANCES = 5;
 const CLOCK_TICK_MS = 30_000;
 
 type Page<T> = { items: T[]; nextBefore: string | null; generatedAt: string };
@@ -451,6 +462,25 @@ function ActivitySidebar(props: { refreshSeconds: number; onClose: () => void })
       ? mergeFeedStreams(current.trades, current.posts, boostScores(), injectedPosts()).rows
       : [];
   };
+
+  let emptyAdvances = 0;
+  let lastAdvanced: string | null = null;
+  createEffect(() => {
+    const current = page();
+    if (!current || loadingMore()) return;
+    if (rows().length > 0) {
+      emptyAdvances = 0;
+      lastAdvanced = null;
+      return;
+    }
+    if (emptyAdvances >= MAX_EMPTY_ADVANCES) return;
+    const key = mergeFeedStreams(current.trades, current.posts).loadMore;
+    const cursor = key ? `${key}:${current[key]?.nextBefore ?? ''}` : null;
+    if (!cursor || cursor === lastAdvanced) return;
+    lastAdvanced = cursor;
+    emptyAdvances += 1;
+    void loadMore();
+  });
 
   const measure = (el: HTMLDivElement): void => {
     scroller = el;

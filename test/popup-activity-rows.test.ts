@@ -52,68 +52,15 @@ test('a spot fill carries the Spot tag; a perp does not', () => {
   assert.equal(isHyperliquidSpot('xyz:SOXL'), false);
 });
 
-test('a Polymarket fill names the market', () => {
-  const [row] = toActivityRows([
-    item({
-      at: '2026-10-24T08:00:00Z',
-      platform: 'polymarket',
-      side: 'sell',
-      market: { id: '1119', label: 'Will BTC close above $80k this month?', icon: '' },
-      notional: '860',
-    }),
-  ]);
-  assert.equal(row.action, 'Sold · “Will BTC close above $80k this month?”');
-  assert.equal(row.amount, '~$860');
-});
-
-test('a Polymarket fill names the outcome before the market, whatever the outcome is', () => {
+test('a fill from a platform the extension does not support is dropped', () => {
   const rows = toActivityRows([
-    item({
-      at: '2026-10-24T08:00:00Z',
-      platform: 'polymarket',
-      market: { id: '1', label: 'Will the Fed hike in October?', icon: '', outcome: 'Yes' },
-    }),
-    item({
-      at: '2026-10-24T07:00:00Z',
-      platform: 'polymarket',
-      side: 'sell',
-      market: { id: '2', label: 'LoL: Gen.G vs T1', icon: '', outcome: 'Gen.G' },
-    }),
+    item({ at: '2026-10-24T08:00:00Z' }),
+    item({ at: '2026-10-24T07:00:00Z', platform: 'polymarket', market: { id: '1', label: 'M', icon: '' } }),
   ]);
   assert.deepEqual(
-    rows.map((row) => row.action),
-    ['Bought Yes · “Will the Fed hike in October?”', 'Sold Gen.G · “LoL: Gen.G vs T1”'],
+    rows.map((row) => row.platform),
+    ['hyperliquid'],
   );
-});
-
-test('an unknown or blank outcome falls back to the plain verb', () => {
-  const rows = toActivityRows([
-    item({ at: '2026-10-24T08:00:00Z', platform: 'polymarket', market: { id: '1', label: 'M', icon: '', outcome: '' } }),
-    item({ at: '2026-10-24T07:00:00Z', platform: 'polymarket', market: { id: '2', label: 'M', icon: '', outcome: '  ' } }),
-  ]);
-  assert.deepEqual(
-    rows.map((row) => row.action),
-    ['Bought · “M”', 'Bought · “M”'],
-  );
-});
-
-test('a Polymarket row without a catalogue title names the venue, not the token id', () => {
-  const tokenId = '1901778500174516627832438227543251859434593490595260277658609414720530282241';
-  const rows = toActivityRows([
-    item({ at: '2026-10-24T08:00:00Z', platform: 'polymarket', market: { id: tokenId, label: tokenId, icon: '', outcome: 'Up' } }),
-    item({ at: '2026-10-24T07:00:00Z', platform: 'polymarket', side: 'sell', market: { id: tokenId, label: '', icon: '' } }),
-  ]);
-  assert.deepEqual(
-    rows.map((row) => row.action),
-    ['Bought Up · a Polymarket market', 'Sold · a Polymarket market'],
-  );
-});
-
-test('Hyperliquid ignores an outcome', () => {
-  const [row] = toActivityRows([
-    item({ at: '2026-10-24T08:00:00Z', market: { id: 'BTC', label: 'BTC', icon: '', outcome: 'Yes' }, quantity: '0.25' }),
-  ]);
-  assert.equal(row.action, 'Bought · 0.25 BTC');
 });
 
 test('rows map one to one in backend order — merging and the $100 floor are server-side now', () => {

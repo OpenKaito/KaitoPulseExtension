@@ -6,8 +6,6 @@ export type ProofTarget = {
 };
 
 export const PROOF_TARGETS: readonly ProofTarget[] = [
-  { domain: 'polymarket.com', hostPattern: 'https://*.polymarket.com/*', manifestRole: 'optional' },
-
   {
     domain: 'axisrobotics.ai',
     hostPattern: 'https://hub.axisrobotics.ai/*',

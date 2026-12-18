@@ -69,8 +69,6 @@ export type IncludedAccount = {
 
   accountId: string;
 
-  profile?: { name: string; avatarUrl?: string; joined?: string; bio?: string };
-
   valueLabel: string;
 
   value: number | null;

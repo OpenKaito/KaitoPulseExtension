@@ -33,28 +33,23 @@ export function formatApproxUsd(value: number): string {
 
 function actionText(item: ActivityFeedItem, quantity: number): string {
   const verb = item.side === 'sell' ? 'Sold' : 'Bought';
-  if (item.platform === 'polymarket') {
-    const outcome = item.market.outcome?.trim();
-    const traded = `${verb}${outcome ? ` ${outcome}` : ''}`;
-    const label = item.market.label.trim();
-    if (!label || label === item.market.id) return `${traded} · a Polymarket market`;
-    return `${traded} · “${label}”`;
-  }
   const symbol = item.market.label || item.market.id;
   const spot = isHyperliquidSpot(item.market.id) ? ' · Spot' : '';
   return `${verb} · ${formatQuantity(quantity)} ${symbol}${spot}`;
 }
 
 export function toActivityRows(items: readonly ActivityFeedItem[]): ActivityRow[] {
-  return items.map((item) => ({
-    key: item.eventId,
-    platform: item.platform,
-    handle: item.actor.handle,
-    avatarUrl: item.actor.avatarUrl,
-    eventTime: item.eventTime,
-    action: actionText(item, toNumber(item.quantity)),
-    amount: formatApproxUsd(toNumber(item.notional)),
-  }));
+  return items
+    .filter((item) => item.platform === 'hyperliquid')
+    .map((item) => ({
+      key: item.eventId,
+      platform: item.platform,
+      handle: item.actor.handle,
+      avatarUrl: item.actor.avatarUrl,
+      eventTime: item.eventTime,
+      action: actionText(item, toNumber(item.quantity)),
+      amount: formatApproxUsd(toNumber(item.notional)),
+    }));
 }
 
 export function appendPage<T extends { eventId: string }>(

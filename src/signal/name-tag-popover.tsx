@@ -15,7 +15,6 @@ import {
   AccountPlatformCard,
   PlatformMetricsCard,
   HyperliquidCard,
-  PolymarketCard,
   TokenPlatformCard,
   UserHeader,
 } from './shared/cards';
@@ -52,7 +51,7 @@ const DEFAULT_PERIOD = 'ALL';
 const OPEN_DELAY = 120;
 const CLOSE_DELAY = 200;
 
-const ALL_SIGNAL_PROTOCOLS: SignalProtocol[] = ['hyperliquid', 'polymarket', 'fomo', 'pumpfun'];
+const ALL_SIGNAL_PROTOCOLS: SignalProtocol[] = ['hyperliquid', 'fomo', 'pumpfun'];
 
 export async function loadPopoverData(twitterId: string): Promise<SignalPopoverData> {
   const result = await getHoverCard(twitterId);
@@ -105,20 +104,6 @@ function PlatformBlock(props: {
           />
         )}
       </Match>
-      <Match keyed when={p === 'polymarket' && props.data.polymarket}>
-        {(pm) => (
-          <PolymarketCard
-            metrics={props.data.platformMetrics?.[p]}
-            data={pm}
-            expanded={expanded()}
-            period={period()}
-            selected={selected()}
-            onSelect={onSelect}
-            onToggle={onToggle}
-            onSelectPeriod={onSelectPeriod}
-          />
-        )}
-      </Match>
       <Match keyed when={(p === 'fomo' || p === 'pumpfun') && props.data[p]}>
         {(summary) => (
           <TokenPlatformCard
@@ -131,16 +116,7 @@ function PlatformBlock(props: {
           />
         )}
       </Match>
-      <Match
-        keyed
-        when={
-          p !== 'hyperliquid' &&
-          p !== 'polymarket' &&
-          p !== 'fomo' &&
-          p !== 'pumpfun' &&
-          props.data[p]
-        }
-      >
+      <Match keyed when={p !== 'hyperliquid' && p !== 'fomo' && p !== 'pumpfun' && props.data[p]}>
         {(summary) => (
           <AccountPlatformCard
             data={summary}

@@ -4,7 +4,6 @@ import type {
   TradingSummaryResponse,
 } from '@/shared/trading-summary';
 import { isPerpOnlyPnl, pnlUsdOf } from '@/shared/trading-summary';
-import type { HoverCardResult } from '@/shared/social-card';
 import {
   REFERRAL_PROGRAM_PLATFORMS,
   referralAccountKey,
@@ -12,12 +11,8 @@ import {
   type ReferralSummaryResponse,
 } from '@/shared/referral-summary';
 import { accountSizeTierFromBucket } from '@/shared/account-size';
-import {
-  accountLabelFor,
-  formatJoined,
-  platformBrandColor,
-  platformDisplayName,
-} from '../format/platforms';
+import { hiddenPlatforms } from '@/shared/hidden-platforms';
+import { accountLabelFor, platformBrandColor, platformDisplayName } from '../format/platforms';
 import { epochOf, formatCalculated } from '../format/time';
 import {
   formatNativeAmount,
@@ -28,24 +23,7 @@ import {
 } from '../format/trading';
 import type { IncludedAccount, PlatformGroup, PopupData } from './types';
 
-function profileFor(
-  platform: string,
-  card: HoverCardResult | undefined,
-  polymarketAccounts: number,
-): IncludedAccount['profile'] {
-  if (platform !== 'polymarket' || polymarketAccounts !== 1) return undefined;
-  const block = card?.polymarket;
-  if (!block || (block.selectedFrom != null && block.selectedFrom !== 1)) return undefined;
-  const profile = block.profile;
-  return {
-    name: profile.name || profile.pseudonym || platformDisplayName(platform),
-    avatarUrl: profile.avatar,
-    joined: formatJoined(profile.joinedAt),
-    bio: profile.bio,
-  };
-}
-
-const NAMED_ACCOUNT_PLATFORMS = new Set(['polymarket', 'fomo']);
+const NAMED_ACCOUNT_PLATFORMS = new Set(['fomo']);
 
 export function accountLabel(
   account: Pick<TradingAccount, 'platform' | 'accountId' | 'displayName'>,
@@ -82,8 +60,6 @@ function allPointsOf(account: TradingAccount): Pick<IncludedAccount, 'allPoints'
 
 function toIncludedAccount(
   account: TradingAccount,
-  card: HoverCardResult | undefined,
-  polymarketAccounts: number,
   referralRows?: ReadonlyMap<string, ReferralAccountRow>,
 ): IncludedAccount {
   const pnlUsd = pnlUsdOf(account);
@@ -93,7 +69,6 @@ function toIncludedAccount(
     brandColor: platformBrandColor(account.platform),
     accountLabel: accountLabel(account),
     accountId: account.accountId,
-    profile: profileFor(account.platform, card, polymarketAccounts),
     valueLabel: account.valueLabel,
     value: account.valueUsd,
     pnl: pnlUsd,
@@ -240,6 +215,19 @@ export function groupByPlatform(
   });
 }
 
+function withheldHeader(base: PopupData): Pick<PopupData, 'profile' | 'tradingCoverage'> {
+  return {
+    profile: {
+      ...base.profile,
+      accountSize: null,
+      accountValueUsd: null,
+      allTimePnlUsd: null,
+      allTimePnlApproximate: false,
+    },
+    tradingCoverage: null,
+  };
+}
+
 function headerTotals(
   base: PopupData,
   summary: TradingSummaryResponse,
@@ -282,12 +270,10 @@ function headerTotals(
 export function withTradingSummary(
   base: PopupData,
   summary: TradingSummaryResponse | undefined,
-  hoverCard: HoverCardResult | undefined,
   referral?: ReferralSummaryResponse,
 ): PopupData {
   if (!summary) return base;
 
-  const polymarketAccounts = summary.accounts.filter((a) => a.platform === 'polymarket').length;
   const referralRows = referral
     ? new Map(
         referral.accounts
@@ -295,16 +281,18 @@ export function withTradingSummary(
           .map((row) => [referralAccountKey(row.platform, row.accountId), row]),
       )
     : undefined;
-  const includedAccounts = summary.accounts.map((account) =>
-    toIncludedAccount(account, hoverCard, polymarketAccounts, referralRows),
-  );
+  const hidden = hiddenPlatforms(summary.platforms);
+  const includedAccounts = summary.accounts
+    .filter((account) => !hidden.has(account.platform))
+    .map((account) => toIncludedAccount(account, referralRows));
+  const servedHidden = summary.accounts.some((account) => hidden.has(account.platform));
 
   return {
     ...base,
     tradingOverview: {
       calculatedLabel: formatCalculated(summary.calculatedAt),
     },
-    ...headerTotals(base, summary),
+    ...(servedHidden ? withheldHeader(base) : headerTotals(base, summary)),
     includedAccounts,
     platformGroups: groupByPlatform(includedAccounts, summary.platforms),
   };

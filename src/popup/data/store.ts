@@ -228,7 +228,7 @@ function recompute(): void {
 
   next = withSocialFollowers(next, socialFollowers());
 
-  next = withTradingSummary(next, tradingSummary(), card, referralSummary());
+  next = withTradingSummary(next, tradingSummary(), referralSummary());
   setData(withAuraSummary(next, auraSummary(), auraOnboarded()));
 }
 

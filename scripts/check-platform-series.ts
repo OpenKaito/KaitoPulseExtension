@@ -4,7 +4,6 @@ import type {
   HoverCardResult,
   HoverCardWallet,
   HyperliquidBlock,
-  PolymarketBlock,
 } from '@/shared/social-card';
 
 const results: string[] = [];
@@ -45,25 +44,6 @@ function hl(wallet: string): HyperliquidBlock {
   };
 }
 
-function pm(): PolymarketBlock {
-  return {
-    profile: { name: 'Marlowe' },
-    positionsValue: 9_113.22,
-    pnlAllTime: 14_023.09,
-    predictions: 590,
-    positionsCount: 2,
-    markets: [],
-    pnlSeries: {
-      '1d': [],
-      '1w': [],
-      '1m': [],
-      '1y': [],
-      ytd: [],
-      all: [{ t: DAY, v: 12_000 } as unknown as { t: number; p: number }],
-    },
-  };
-}
-
 function wallet(over: Partial<HoverCardWallet>): HoverCardWallet {
   return { platform: 'hyperliquid', address: null, scraped: false, ...over };
 }
@@ -80,24 +60,11 @@ function hlTotal(over: Partial<HoverCardPlatformTotal>): HoverCardPlatformTotal 
   };
 }
 
-function pmTotal(over: Partial<HoverCardPlatformTotal>): HoverCardPlatformTotal {
-  return {
-    platform: 'polymarket',
-    valueLabel: 'Positions Value',
-    totalAccounts: 2,
-    publicAccounts: 2,
-    valueUsd: 9_113.22,
-    pnlUsd: 14_023.09,
-    ...over,
-  };
-}
-
 const card = (over: Partial<HoverCardResult>): HoverCardResult => ({
   twitterId: '1',
   smartFollowers: null,
   hyperliquid: null,
-  polymarket: null,
-  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok', polymarket: 'ok' } },
+  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok' } },
   ...over,
 });
 
@@ -218,48 +185,6 @@ check(
   'and the served platform series wins over it wherever both exist',
   singleServed?.charts.ALL.map((p) => p.v),
   [-2_990_000, PLATFORM_PNL],
-);
-
-/**
- * Polymarket's windows travel lowercase on the wire and are shown under the same
- * uppercase toggles as Hyperliquid's. The points themselves arrive as `{t, v}`
- * for both platforms — the BFF renames Polymarket's `p` before it leaves.
- */
-const pmServed = hoverCardToPopoverData(
-  card({
-    polymarket: pm(),
-    tradingWallets: [
-      wallet({ platform: 'polymarket', address: FIRST, ordinal: 1, addressRevealed: true }),
-      wallet({ platform: 'polymarket', address: SECOND, ordinal: 2, addressRevealed: true }),
-    ],
-    tradingPlatformTotals: [
-      pmTotal({
-        pnlSeries: {
-          '1d': [{ t: DAY, v: 300 }],
-          '1w': [],
-          '1m': [],
-          all: [{ t: DAY, v: 14_023.09 }],
-        },
-      }),
-    ],
-  }),
-).polymarket;
-
-check(
-  'Polymarket windows are read by their wire keys',
-  pmServed?.charts['1D'].map((p) => p.v),
-  [300],
-);
-check('… and exposed under the display labels', Object.keys(pmServed?.charts ?? {}), [
-  '1D',
-  '1W',
-  '1M',
-  'ALL',
-]);
-check(
-  '… with the ALL window matching the platform figure',
-  pmServed?.charts.ALL.at(-1)?.label,
-  '$14,023.09',
 );
 
 console.log(results.join('\n'));

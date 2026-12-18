@@ -55,7 +55,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 
 test('data_source_tab_ready re-injects the keep-alive into the fresh tab, even for a non-X data source', async () => {
   keepaliveTabs.length = 0;
-  const stop = watchPrimusInterceptionStart(42, { dataSource: 'polymarket' });
+  const stop = watchPrimusInterceptionStart(42, { dataSource: 'axis' });
   assert.ok(storageListener, 'registers a storage.onChanged listener');
   fireReady(77);
   await settle();
@@ -65,7 +65,7 @@ test('data_source_tab_ready re-injects the keep-alive into the fresh tab, even f
 
 test('an unrelated storage change does not re-inject', async () => {
   keepaliveTabs.length = 0;
-  const stop = watchPrimusInterceptionStart(42, { dataSource: 'polymarket' });
+  const stop = watchPrimusInterceptionStart(42, { dataSource: 'axis' });
   storageListener?.({ someOtherKey: { newValue: 1 } }, 'local');
   await settle();
   assert.equal(keepaliveTabs.length, 0);

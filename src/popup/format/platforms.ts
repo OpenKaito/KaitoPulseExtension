@@ -37,11 +37,3 @@ export function accountLabelFor(platform: string, accountId: string): string {
   if (id.length > 4) return `${id.slice(0, 2)}****${id.slice(-2)}`;
   return id;
 }
-
-export function formatJoined(iso: string | undefined): string | undefined {
-  if (!iso) return undefined;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return undefined;
-  const month = date.toLocaleString('en-US', { month: 'short' }).toLowerCase();
-  return `Joined ${month} ${date.getFullYear()}`;
-}

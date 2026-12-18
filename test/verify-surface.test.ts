@@ -43,7 +43,7 @@ test('opens the global panel in the sender window before storage resolves', asyn
   const { chrome, calls } = browser();
   let release!: () => void;
   chrome.storage.session.set = () => new Promise<void>((resolve) => { release = resolve; });
-  const pending = openVerifyWindow('polymarket', 12, 9);
+  const pending = openVerifyWindow('axis', 12, 9);
   assert.deepEqual(calls, [['open', { windowId: 9 }]]);
   release();
   await pending;
@@ -53,17 +53,17 @@ test('opens the global panel in the sender window before storage resolves', asyn
 test('a rejected user gesture opens the original popup with the source window context', async () => {
   const { chrome, values, calls } = browser();
   chrome.sidePanel.open = async () => { throw new Error('user gesture required'); };
-  await openVerifyWindow('polymarket', 12, 9);
+  await openVerifyWindow('axis', 12, 9);
   assert.deepEqual(calls, [['createWindow', {
     url: 'chrome-extension://test/verify-window.html?surface=popup&ownerWindowId=9',
     type: 'popup', width: 420, height: 720, focused: true,
   }]]);
-  assert.equal((values.get(verifySurfaceKey(9)) as { verifierId: string }).verifierId, 'polymarket');
+  assert.equal((values.get(verifySurfaceKey(9)) as { verifierId: string }).verifierId, 'axis');
 });
 
 test('returning from one panel preserves the other window request', async () => {
   const { values, calls } = browser();
-  await openVerifyWindow('polymarket', 12, 9);
+  await openVerifyWindow('axis', 12, 9);
   await openVerifyWindow('x_analytics_overview', 13, 10);
   await returnToOriginTabAfterVerify(9);
   assert.equal(values.has(verifySurfaceKey(9)), false);
@@ -76,7 +76,7 @@ test('returning from one panel preserves the other window request', async () => 
 
 test('closing after the origin tab disappears still clears the completed request', async () => {
   const { chrome, values, calls } = browser();
-  await openVerifyWindow('polymarket', 12, 9);
+  await openVerifyWindow('axis', 12, 9);
   chrome.tabs.get = async () => { throw new Error('No tab'); };
   await returnToOriginTabAfterVerify(9);
   assert.equal(values.has(verifySurfaceKey(9)), false);
@@ -86,14 +86,14 @@ test('closing after the origin tab disappears still clears the completed request
 test('an unavailable sidePanel API falls back to a popup', async () => {
   const { chrome, calls } = browser();
   Reflect.deleteProperty(chrome, 'sidePanel');
-  await openVerifyWindow('polymarket', 12, 9);
+  await openVerifyWindow('axis', 12, 9);
   assert.equal(calls[0]?.[0], 'createWindow');
 });
 
 test('a synchronous sidePanel exception falls back to a popup', async () => {
   const { chrome, calls } = browser();
   chrome.sidePanel.open = () => { throw new Error('unavailable'); };
-  await openVerifyWindow('polymarket', 12, 9);
+  await openVerifyWindow('axis', 12, 9);
   assert.equal(calls[0]?.[0], 'createWindow');
 });
 

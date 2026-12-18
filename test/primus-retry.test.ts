@@ -30,7 +30,7 @@ let posted = 0;
 const schedule = (fn: () => void) => { timers.set(++timerId, fn); return timerId; };
 const clear = (id: number) => { timers.delete(id); };
 const page = {
-  location: { href: 'https://polymarket.com/portfolio' },
+  location: { href: 'https://hub.axisrobotics.ai/portfolio' },
   setTimeout: schedule,
   setInterval: schedule,
   addEventListener: (_: string, fn: (event: unknown) => void) => messages.add(fn),

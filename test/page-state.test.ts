@@ -6,13 +6,13 @@ import { formatPageState } from '../src/shared/verifier-url.ts';
 test('a tab stuck loading on an error reports the network error', () => {
   assert.equal(
     formatPageState({
-      url: 'https://polymarket.com/portfolio?x=1',
+      url: 'https://hub.axisrobotics.ai/portfolio?x=1',
       loadStatus: 'loading',
-      guideUrl: 'https://polymarket.com/portfolio',
+      guideUrl: 'https://hub.axisrobotics.ai/portfolio',
       mainFrame: { error: 'net::ERR_CONNECTION_RESET', at: 5_000 },
       since: 4_000,
     }),
-    'page=https://polymarket.com/portfolio load=loading net=net::ERR_CONNECTION_RESET',
+    'page=https://hub.axisrobotics.ai/portfolio load=loading net=net::ERR_CONNECTION_RESET',
   );
 });
 

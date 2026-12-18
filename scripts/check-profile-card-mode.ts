@@ -61,8 +61,7 @@ const card = (over: Partial<HoverCardResult>): HoverCardResult => ({
     topFollowers: [],
   },
   hyperliquid: null,
-  polymarket: null,
-  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok', polymarket: 'ok' } },
+  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok' } },
   ...over,
 });
 
@@ -204,8 +203,8 @@ check(
 );
 check(
   'withheld header does NOT withhold the platform cards',
-  [withheld.hyperliquid != null, withheld.polymarket != null],
-  [false, false],
+  [withheld.hyperliquid != null],
+  [false],
 );
 
 /*

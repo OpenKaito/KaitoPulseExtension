@@ -1,6 +1,6 @@
 import { hoverCardToPopoverData } from '@/signal/social-card-map';
-import { normalizeHyperliquidWire, normalizePolymarketWire } from '@/shared/social-card';
-import type { HoverCardResult, HyperliquidBlock, PolymarketBlock } from '@/shared/social-card';
+import { normalizeHyperliquidWire } from '@/shared/social-card';
+import type { HoverCardResult, HyperliquidBlock } from '@/shared/social-card';
 
 const DAY = 86_400_000;
 
@@ -28,24 +28,6 @@ function hl(
   };
 }
 
-function pm(
-  name: string,
-  value: number,
-  pnl: number,
-  predictions: number,
-  positions: number,
-): PolymarketBlock {
-  return {
-    profile: { name },
-    positionsValue: value,
-    pnlAllTime: pnl,
-    predictions,
-    positionsCount: positions,
-    markets: [],
-    pnlSeries: { '1d': [], '1w': [], '1m': [], '1y': [], ytd: [], all: [] },
-  };
-}
-
 const results: string[] = [];
 function check(label: string, actual: unknown, expected: unknown): void {
   const a = JSON.stringify(actual);
@@ -59,8 +41,7 @@ const card = (over: Partial<HoverCardResult>): HoverCardResult => ({
   twitterId: '1',
   smartFollowers: null,
   hyperliquid: null,
-  polymarket: null,
-  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok', polymarket: 'ok' } },
+  meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok' } },
   ...over,
 });
 
@@ -136,18 +117,8 @@ check(
   [777],
 );
 
-const pmCard = hoverCardToPopoverData(
-  card({ polymarket: [pm('Marlowe', 9_000, 14_000, 500, 3), pm('Alt', 113.22, 23.09, 90, 0)] }),
-);
-check('pm -> 2 accounts', pmCard.polymarket?.accounts.length, 2);
-check('pm summed positions value', pmCard.polymarket?.positionsValue, '$9,113.22');
-check('pm summed pnl', pmCard.polymarket?.profitLoss, '$14,023.09');
-check('pm summed predictions', pmCard.polymarket?.predictions, '590');
-check('pm primary name is accounts[0]', pmCard.polymarket?.name, 'Marlowe');
-
 check('null wire -> null group', normalizeHyperliquidWire(null), null);
 check('empty accounts -> null group', normalizeHyperliquidWire({ accounts: [] }), null);
-check('empty array -> null group', normalizePolymarketWire([]), null);
 const none = hoverCardToPopoverData(card({}));
 check('no platform -> undefined card', none.hyperliquid, undefined);
 check('no platform -> undefined compareValue', none.compareValues?.hyperliquid, undefined);

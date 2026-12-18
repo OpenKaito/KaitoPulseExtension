@@ -48,8 +48,7 @@ function leverageLabels(positions: HyperliquidPosition[]): string[] {
     twitterId: '1',
     smartFollowers: null,
     hyperliquid: block(positions),
-    polymarket: null,
-    meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok', polymarket: 'ok' } },
+    meta: { partial: false, sources: { sf: 'ok', hyperliquid: 'ok' } },
   };
   return (hoverCardToPopoverData(card).hyperliquid?.accounts[0].positions ?? []).map(
     (p) => p.leverage,

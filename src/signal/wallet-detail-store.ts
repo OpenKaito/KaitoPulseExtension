@@ -1,7 +1,6 @@
 import type {
   HyperliquidPosition,
   LighterWirePosition,
-  PolymarketMarket,
   PumpfunWireHolding,
 } from '@/shared/social-card';
 import type {
@@ -16,13 +15,12 @@ import { sendKaitoMessage } from './messaging';
 import { SwrCache } from './swr-cache';
 import { SIGNAL_CONFIG } from './config';
 
-export type WalletDetailPlatform = 'hyperliquid' | 'polymarket' | 'pumpfun' | 'lighter';
+export type WalletDetailPlatform = 'hyperliquid' | 'pumpfun' | 'lighter';
 
 export type WalletDetailData = {
   summary: WalletDetailSummary;
 
   positions: HyperliquidPosition[];
-  markets: PolymarketMarket[];
   holdings: PumpfunWireHolding[];
   lighterPositions: LighterWirePosition[];
 
@@ -40,13 +38,12 @@ const MAX_PAGES = 4;
 
 const logger = createLogger('wallet-detail');
 
-type DetailRow = HyperliquidPosition | PolymarketMarket | PumpfunWireHolding | LighterWirePosition;
+type DetailRow = HyperliquidPosition | PumpfunWireHolding | LighterWirePosition;
 
 function rowsOf(platform: WalletDetailPlatform, page: WalletDetailResult): DetailRow[] {
-  if (platform === 'hyperliquid') return page.positions ?? [];
   if (platform === 'pumpfun') return page.holdings ?? [];
   if (platform === 'lighter') return page.lighterPositions ?? [];
-  return page.markets ?? [];
+  return page.positions ?? [];
 }
 
 async function requestPage(
@@ -118,7 +115,6 @@ function done(
     data: {
       summary,
       positions: platform === 'hyperliquid' ? (pages.rows as HyperliquidPosition[]) : [],
-      markets: platform === 'polymarket' ? (pages.rows as PolymarketMarket[]) : [],
       holdings: platform === 'pumpfun' ? (pages.rows as PumpfunWireHolding[]) : [],
       lighterPositions: platform === 'lighter' ? (pages.rows as LighterWirePosition[]) : [],
       total: pages.total,

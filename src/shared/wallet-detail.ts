@@ -1,9 +1,4 @@
-import type {
-  HyperliquidPosition,
-  LighterWirePosition,
-  PolymarketMarket,
-  PumpfunWireHolding,
-} from './social-card';
+import type { HyperliquidPosition, LighterWirePosition, PumpfunWireHolding } from './social-card';
 
 export interface WalletDetailRequest {
   platform: string;
@@ -28,15 +23,6 @@ export interface HyperliquidWalletSummary {
   pnlSeries?: Record<string, Array<{ t: number; v: number }>>;
 }
 
-export interface PolymarketWalletSummary {
-  positionsValue: number;
-  pnlAllTime: number;
-  predictions: number;
-  positionsCount: number;
-
-  pnlSeries?: Record<string, Array<{ t: number; p: number }>>;
-}
-
 export interface PumpfunWalletSummary {
   accountValue: number | null;
   positionsCount: number;
@@ -53,7 +39,6 @@ export interface LighterWalletSummary {
 
 export type WalletDetailSummary =
   | HyperliquidWalletSummary
-  | PolymarketWalletSummary
   | PumpfunWalletSummary
   | LighterWalletSummary;
 
@@ -71,7 +56,6 @@ export interface WalletDetailResult {
   summary: WalletDetailSummary;
 
   positions?: HyperliquidPosition[];
-  markets?: PolymarketMarket[];
   holdings?: PumpfunWireHolding[];
   lighterPositions?: LighterWirePosition[];
 }

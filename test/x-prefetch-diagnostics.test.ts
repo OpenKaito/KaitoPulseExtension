@@ -204,7 +204,7 @@ test('only the operations a verifier owns are rendered', () => {
     formatPrefetchDiagnostics(snapshot, 4_000, prefetchOperationsFor('x_analytics_overview')),
     'prefetch=accountOverviewDailyQuery{fired=1 status=200}',
   );
-  assert.equal(formatPrefetchDiagnostics(snapshot, 4_000, prefetchOperationsFor('polymarket_wallet')), undefined);
+  assert.equal(formatPrefetchDiagnostics(snapshot, 4_000, prefetchOperationsFor('axis_account')), undefined);
 });
 
 test('the bearer source is reported', () => {

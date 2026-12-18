@@ -36,8 +36,8 @@ Object.assign(globalThis, {
     },
     permissions: { contains: async () => true },
     tabs: {
-      query: async () => [{ id: 7, url: 'https://polymarket.com/portfolio' }],
-      get: async () => ({ id: 7, status: 'complete', url: 'https://polymarket.com/portfolio' }),
+      query: async () => [{ id: 7, url: 'https://omni.variational.io/portfolio' }],
+      get: async () => ({ id: 7, status: 'complete', url: 'https://omni.variational.io/portfolio' }),
     },
   },
 });

@@ -35,8 +35,8 @@ test('a target that also answered 2xx is not a login problem', () => {
 
 test('the readiness replay alone can show the 401', () => {
   const checks = { targets: { [VARIATIONAL_TARGETS[1]]: { outcome: 'http401', at: 5 } } };
-  assert.equal(refineTargetDataMissing('polymarket_wallet', [], checks, 0), 'third_party_login_required');
-  assert.equal(refineTargetDataMissing('polymarket_wallet', [], checks, 6), undefined);
+  assert.equal(refineTargetDataMissing('axis_account', [], checks, 0), 'third_party_login_required');
+  assert.equal(refineTargetDataMissing('axis_account', [], checks, 6), undefined);
 });
 
 test('Lighter v1/account answering only 400 or ERR_FAILED means no Lighter account', () => {
@@ -44,7 +44,7 @@ test('Lighter v1/account answering only 400 or ERR_FAILED means no Lighter accou
   trace.record('https://mainnet.zklighter.elliot.ai/api/v1/account?by=l1_address&value=0xabc', { error: 'net::ERR_FAILED', at: 1 });
   trace.record('https://mainnet.zklighter.elliot.ai/api/v1/account?by=l1_address&value=0xabc', { status: 400, at: 2 });
   assert.equal(refineTargetDataMissing('lighter_wallet', trace.outcomes(), undefined), 'platform_account_not_found');
-  assert.equal(refineTargetDataMissing('polymarket_wallet', trace.outcomes(), undefined), undefined);
+  assert.equal(refineTargetDataMissing('axis_account', trace.outcomes(), undefined), undefined);
 });
 
 test('nothing seen means no refinement', () => {

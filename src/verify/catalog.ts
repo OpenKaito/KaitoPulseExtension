@@ -15,25 +15,6 @@ const SERVER_READ_STEPS = (platform: string): string[] => [
 
 export const PLATFORM_CATALOG: PlatformMeta[] = [
   {
-    platform: 'polymarket',
-    displayName: 'Polymarket',
-    category: 'trading',
-    groupLabel: 'DEX',
-    kind: 'zktls',
-    cardTitle: 'Verify Polymarket wallet ownership',
-    cardSubtitle: 'Prove ownership of your Polymarket proxy wallet',
-    payTier: 'high',
-    tile: { letter: 'P', bg: '#2E6FF2', fg: '#FFFFFF' },
-    detail: {
-      requirement: 'A signed-in Polymarket account',
-      verifies:
-        'Proxy wallet ownership \u00b7 referral signups \u00b7 referral earnings \u00b7 active traders \u00b7 referral code and link',
-      time: '~2 min',
-      validity: 'Valid for 30 days',
-      steps: ZKTLS_STEPS('Polymarket'),
-    },
-  },
-  {
     platform: 'x',
     displayName: 'X',
     category: 'social',
@@ -289,7 +270,6 @@ const CATALOG_BY_PLATFORM = new Map(PLATFORM_CATALOG.map((meta) => [meta.platfor
 
 const ALLOWED_VERIFY_PLATFORMS: ReadonlySet<string> = new Set([
   'x',
-  'polymarket',
   'axis',
   'pumpfun',
   'fomo',
@@ -521,7 +501,6 @@ function resolveTaskCategory(wire: string | undefined, fallback: VerifyCategory)
 }
 
 const REFERRAL_CARRIED_BY_TRADING: ReadonlySet<string> = new Set([
-  'polymarket_referral',
   'variational_referral',
   'lighter_referral',
 ]);

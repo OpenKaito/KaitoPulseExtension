@@ -12,7 +12,6 @@ export type SignalSurfaceKey =
   | 'profile.usernameHistory'
   | 'profile.userInfo'
   | 'protocol.hyperliquid'
-  | 'protocol.polymarket'
   | 'adFlag.feed'
   | 'tokenChart.feed'
   | 'activityFeed.sidebar';
@@ -121,11 +120,6 @@ export const SIGNAL_SURFACE_GROUPS: SignalCategoryMeta[] = [
         key: 'protocol.hyperliquid',
         label: 'Show Hyperliquid data',
         description: 'Hyperliquid blocks in name tags / profile modules',
-      },
-      {
-        key: 'protocol.polymarket',
-        label: 'Show Polymarket data',
-        description: 'Polymarket wallet info in name tags / profile modules',
       },
     ],
   },
