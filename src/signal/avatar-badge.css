@@ -32,12 +32,17 @@
   z-index: 1;
 }
 
+/* z-index only on the avatar container (z:1); raising the wider ancestors
+   lifted the whole profile header over xweb's menu portal (transparent "..."). */
 [data-testid*='UserAvatar-Container'].signal-avatar-host,
 div:has(> .signal-avatar-host),
 div:has(> div > .signal-avatar-host),
 div:has(> div > div > .signal-avatar-host) {
   position: relative;
-  z-index: 100001;
+}
+
+[data-testid*='UserAvatar-Container'].signal-avatar-host {
+  z-index: 1;
 }
 
 div[role='link'][tabindex='0'] div:has(.signal-avatar-host) {
