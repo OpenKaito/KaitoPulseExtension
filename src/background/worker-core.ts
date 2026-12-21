@@ -9,6 +9,7 @@ import { createUninstallUrlSync, type StoredUninstallToken } from './uninstall-u
 import { readPrivateValue, removePrivateValue, writePrivateValue } from './private-storage';
 import { ensurePrimusIdentity } from './primus-identity';
 import { checkPrimusReachable } from './primus-reachability';
+import { startProofHeartbeat, stopProofHeartbeat } from './proof-heartbeat';
 import { isPrimusConnectivityFailure } from '@/shared/primus-connectivity';
 import {
   clearLastResult,
@@ -1190,6 +1191,7 @@ async function runProofFlowUnlocked(
   let creatorRewardsOutcome: Promise<XCreatorRewardsOutcome> | undefined;
   let verifierRuntime: VerifierRuntime | undefined;
   activeProofVerifierIds.add(verifierId);
+  startProofHeartbeat();
   beginProofTabGuard(verifierId, options.ownerWindowId);
   const source = options.source || 'manual';
   const retryAfterFailure =
@@ -1480,9 +1482,16 @@ async function runProofFlowUnlocked(
     });
     clearProofProgress(verifierId);
   } finally {
-    await verifierRuntime?.dispose();
+    try {
+      await verifierRuntime?.dispose();
+    } catch (error) {
+      logDev('verifier runtime dispose failed', error);
+    }
     finishProofTabGuard(verifierId);
     activeProofVerifierIds.delete(verifierId);
+    if (activeProofVerifierIds.size === 0) {
+      stopProofHeartbeat();
+    }
     const autoProof = autoProofsByVerifier.get(verifierId);
     if (autoProof && source === 'auto') {
       autoProof.lastStartedAt = Date.now();
